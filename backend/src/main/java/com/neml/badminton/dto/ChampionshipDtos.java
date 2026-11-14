@@ -32,7 +32,12 @@ public class ChampionshipDtos {
                                            @Pattern(regexp = "^[0-9+() -]{7,20}$") @NotBlank String captainMobile) {}
     public record ProvisionedTeamDto(UUID teamId, String teamName, String shortCode,
                                     UUID captainUserId, String captainName, String captainEmail,
-                                    String captainMobile, String setupPath, java.time.Instant setupExpiresAt, boolean messageQueued) {}
+                                    String captainMobile, String setupPath, java.time.Instant setupExpiresAt, boolean messageQueued, String emailStatus) {
+        public ProvisionedTeamDto withEmailStatus(String status) {
+            return new ProvisionedTeamDto(teamId, teamName, shortCode, captainUserId, captainName, captainEmail,
+                    captainMobile, setupPath, setupExpiresAt, messageQueued, status);
+        }
+    }
     public record JoinRoomRequest(@NotBlank String roomCode, String passcode) {}
     public record AssignRoleRequest(@Email @NotBlank String email, @NotNull ChampionshipRoleType role,
                                     UUID teamId) {}
@@ -40,7 +45,11 @@ public class ChampionshipDtos {
                                   Boolean isPublic, ChampionshipStatus status,
                                   ChampionshipPhase lifecyclePhase, UUID defaultAuctionId) {}
     public record ProvisionedAdminDto(UUID userId, String fullName, String email, String mobile, String setupPath, java.time.Instant setupExpiresAt,
-                                      boolean messageQueued) {}
+                                      boolean messageQueued, String emailStatus) {
+        public ProvisionedAdminDto withEmailStatus(String status) {
+            return new ProvisionedAdminDto(userId, fullName, email, mobile, setupPath, setupExpiresAt, messageQueued, status);
+        }
+    }
     public record CreateChampionshipResponse(ChampionshipDto championship, ProvisionedAdminDto admin) {}
     public record JoinRoomResponse(String token, ChampionshipDto championship) {}
 

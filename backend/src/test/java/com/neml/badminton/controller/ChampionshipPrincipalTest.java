@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ChampionshipPrincipalTest {
     @Autowired MockMvc mvc;
     @MockBean ChampionshipService service;
+    @MockBean com.neml.badminton.service.ResendMailSender mail;
     @MockBean UserRepository users;
     @MockBean ChampionshipRoleRepository roles;
     @MockBean JwtService jwt;

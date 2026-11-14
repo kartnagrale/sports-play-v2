@@ -6,4 +6,6 @@ Copy [.env.docker.example](.env.docker.example) into a protected external file. 
 
 The [Phase 6.5 report](docs/phase-6.5/REPORT.md) records actual container verification. Reproduce isolated checks with tools/verify-dockerization.ps1. Private generated credentials, photos and raw evidence remain Git-ignored.
 
-**CVE-2026-47890 and CVE-2026-47884 remain unresolved production security blockers.** Phase 6.5 does not authorize production deployment. Phase 7 has not begun. DNS, trusted TLS certificates and production rollout require separate configuration and authorization.
+For the current laptop deployment, use the [PlayArc local setup guide](docs/playarc/LOCAL-SETUP.md) and [automatic invitation guide](docs/playarc/AUTOMATIC-INVITATIONS.md).
+
+**CVE-2026-47890 and CVE-2026-47884 remain unresolved production security blockers.** Local-demo publication does not grant production release approval. The [Phase 7 security decision](docs/phase-7/SECURITY-DECISION.md) and [PlayArc deployment report](docs/playarc/DEPLOYMENT-STATUS.md) retain the outstanding findings and operations limits.

@@ -1,0 +1,64 @@
+{
+  "checkedAt": "2026-11-11T17:45:23.875Z",
+  "origin": "http://127.0.0.1:18095",
+  "scope": "Non-destructive login/cookie/CSRF/email authorization and WebSocket connection checks. No email sent; no tenant records created; no live auction update tested.",
+  "results": [
+    {
+      "name": "health",
+      "pass": true
+    },
+    {
+      "name": "login page",
+      "pass": true
+    },
+    {
+      "name": "anonymous session denied",
+      "pass": true
+    },
+    {
+      "name": "login without CSRF denied",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "CSRF token issued",
+      "pass": true
+    },
+    {
+      "name": "existing administrator login",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "token absent from login body",
+      "pass": true
+    },
+    {
+      "name": "Secure HttpOnly SameSite cookie",
+      "pass": true
+    },
+    {
+      "name": "authenticated session",
+      "pass": true
+    },
+    {
+      "name": "email send without CSRF denied",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "foreign WebSocket origin denied",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "configured WebSocket origin accepted",
+      "pass": true
+    },
+    {
+      "name": "test execution",
+      "pass": false,
+      "status": "STOMP timeout"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# Add to the base stack only for independent demo email delivery.
+# The backend needs outbound HTTPS; keep database/application networks private.
+services:
+  backend:
+    environment:
+      APP_EMAIL_ENABLED: ${APP_EMAIL_ENABLED:-false}
+      APP_EMAIL_API_KEY: ${APP_EMAIL_API_KEY:-}
+      APP_EMAIL_FROM: ${APP_EMAIL_FROM:-}
+      APP_EMAIL_PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Supply the exact HTTPS browser origin}
+    networks: [application, database, mail_egress]
+networks:
+  mail_egress:

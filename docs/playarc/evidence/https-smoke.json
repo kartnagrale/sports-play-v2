@@ -1,0 +1,94 @@
+{
+  "checkedAt": "2026-11-11T18:30:23.903Z",
+  "origin": "https://demo.playarc.tech",
+  "scope": "Login/cookie/CSRF/email authorization and WebSocket checks. No email sent by this script. Optional live-update test configures only the dedicated smoke-test championship and restores its auction status.",
+  "liveUpdatesEnabled": true,
+  "results": [
+    {
+      "name": "health",
+      "pass": true
+    },
+    {
+      "name": "login page",
+      "pass": true
+    },
+    {
+      "name": "anonymous session denied",
+      "pass": true
+    },
+    {
+      "name": "login without CSRF denied",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "CSRF token issued",
+      "pass": true
+    },
+    {
+      "name": "existing administrator login",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "token absent from login body",
+      "pass": true
+    },
+    {
+      "name": "Secure HttpOnly SameSite cookie",
+      "pass": true
+    },
+    {
+      "name": "authenticated session",
+      "pass": true
+    },
+    {
+      "name": "email send without CSRF denied",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "foreign WebSocket origin denied",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "configured WebSocket origin accepted",
+      "pass": true
+    },
+    {
+      "name": "anonymous STOMP rejected",
+      "pass": true
+    },
+    {
+      "name": "authenticated STOMP connected",
+      "pass": true
+    },
+    {
+      "name": "cross-tenant email send rejected",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "test auction state changed",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "live state received by client 1",
+      "pass": true
+    },
+    {
+      "name": "live state received by client 2",
+      "pass": true
+    },
+    {
+      "name": "test auction status restored",
+      "pass": true
+    },
+    {
+      "name": "synthetic test session revoked",
+      "pass": true
+    }
+  ]
+}

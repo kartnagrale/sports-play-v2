@@ -113,6 +113,7 @@ services:
     environment:
       # Fixed by the trusted operator; never trust a caller's forwarded headers.
       PUBLIC_SCHEME: ${PUBLIC_SCHEME:-https}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Supply the exact browser origin}
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     read_only: true

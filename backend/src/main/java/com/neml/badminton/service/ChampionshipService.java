@@ -88,7 +88,7 @@ public class ChampionshipService {
         messageTracker.queueChampionshipAdmin(admin, req.adminMobile().trim(), c, code);
         return new CreateChampionshipResponse(ChampionshipDtos.from(c, null),
                 new ProvisionedAdminDto(admin.getId(), admin.getFullName(), admin.getEmail(),
-                        req.adminMobile().trim(), invitation.setupPath(), invitation.expiresAt(), true));
+                        req.adminMobile().trim(), invitation.setupPath(), invitation.expiresAt(), true, "NOT_ATTEMPTED"));
     }
 
     @Transactional
@@ -233,7 +233,7 @@ public class ChampionshipService {
         var invitation = activations.issue(captain);
         messageTracker.queueTeamCaptain(captain, req.captainMobile().trim(), championship, team);
         return new ProvisionedTeamDto(team.getId(), team.getName(), team.getShortCode(), captain.getId(),
-                captain.getFullName(), captain.getEmail(), req.captainMobile().trim(), invitation.setupPath(), invitation.expiresAt(), true);
+                captain.getFullName(), captain.getEmail(), req.captainMobile().trim(), invitation.setupPath(), invitation.expiresAt(), true, "NOT_ATTEMPTED");
     }
 
     private ChampionshipSettingsDto settingsDto(Championship championship, TournamentSettings config, Auction auction) {

@@ -45,6 +45,11 @@ spring:
       write-dates-as-timestamps: false
 
 app:
+  email:
+    enabled: ${APP_EMAIL_ENABLED:false}
+    api-key: ${APP_EMAIL_API_KEY:}
+    from: ${APP_EMAIL_FROM:}
+    public-origin: ${APP_EMAIL_PUBLIC_ORIGIN:}
   certificates:
     public-enabled: ${CERTIFICATES_PUBLIC_ENABLED:false}
     public-base-url: ${CERTIFICATES_PUBLIC_BASE_URL:}

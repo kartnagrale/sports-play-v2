@@ -20,7 +20,7 @@ class ChampionshipSettingsContractTest {
     MockMvc mvc;
     String path="/api/championships/"+UUID.randomUUID()+"/settings";
     String valid="{\"auctionName\":\"NPL\",\"maxSquadSize\":11,\"purseLimit\":100000,\"minMale\":0,\"minFemale\":3,\"playerBasePrice\":5000,\"bidIncrement\":1000,\"timerSeconds\":30,\"customRules\":\"\",\"expectedVersion\":1}";
-    @BeforeEach void setup(){mvc=MockMvcBuilders.standaloneSetup(new ChampionshipController(service))
+    @BeforeEach void setup(){mvc=MockMvcBuilders.standaloneSetup(new ChampionshipController(service,mock(com.neml.badminton.service.ResendMailSender.class)))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new JacksonConfig().objectMapper()))
             .setControllerAdvice(new ApiExceptionHandler()).build();}
     @Test void legitimateRupeeAmountsReachServiceWithoutConversion() throws Exception {

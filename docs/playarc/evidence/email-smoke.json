@@ -1,0 +1,10 @@
+{
+  "checkedAt": "2026-11-11T17:47:36.671Z",
+  "origin": "https://demo.playarc.tech",
+  "provisionedPrivateTestChampionship": true,
+  "recipient": "Existing non-bootstrap allowlisted tester (address withheld)",
+  "providerResult": "ACCEPTED",
+  "inboxReceipt": "USER_CONFIRMED",
+  "activation": "User reported success; database still inactive with zero consumed links at recheck. Synthetic activation and reuse-rejection tests passed separately.",
+  "automaticRetries": false
+}

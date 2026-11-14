@@ -3,6 +3,8 @@ package com.neml.badminton.controller;
 import com.neml.badminton.dto.ChampionshipDtos.*;
 import com.neml.badminton.entity.User;
 import com.neml.badminton.service.ChampionshipService;
+import com.neml.badminton.service.ResendMailSender;
+import com.neml.badminton.service.AccountActivationService.Invitation;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,12 +16,17 @@ import java.util.*;
 @RequestMapping("/api/championships")
 public class ChampionshipController {
     private final ChampionshipService service;
-    public ChampionshipController(ChampionshipService service) { this.service = service; }
+    private final ResendMailSender mail;
+    public ChampionshipController(ChampionshipService service, ResendMailSender mail) { this.service = service; this.mail = mail; }
 
     @PostMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public CreateChampionshipResponse create(@Valid @RequestBody CreateChampionshipRequest req) {
-        return service.create(req);
+        // The transactional service returns only after commit. Never email a rolled-back account.
+        var created = service.create(req);
+        var admin = created.admin();
+        return new CreateChampionshipResponse(created.championship(), admin.withEmailStatus(
+                mail.sendProvisioned(admin.email(), new Invitation(admin.setupPath(), admin.setupExpiresAt()), admin.userId())));
     }
     @GetMapping
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'USER')")
@@ -58,6 +65,8 @@ public class ChampionshipController {
     @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
     public ProvisionedTeamDto createTeamCaptain(@PathVariable UUID championshipId,
                                                 @Valid @RequestBody CreateTeamCaptainRequest req) {
-        return service.createTeamCaptain(championshipId, req);
+        var created = service.createTeamCaptain(championshipId, req);
+        return created.withEmailStatus(mail.sendProvisioned(created.captainEmail(),
+                new Invitation(created.setupPath(), created.setupExpiresAt()), created.captainUserId()));
     }
 }

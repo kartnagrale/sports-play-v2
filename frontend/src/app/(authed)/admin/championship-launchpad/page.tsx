@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SetupEmailButton } from "@/components/SetupEmailButton";
 import { FormEvent, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { api, ChampionshipDto } from "@/lib/api";
@@ -14,7 +15,7 @@ import { toast } from "sonner";
 
 interface CreateResponse {
   championship: ChampionshipDto;
-  admin: { userId: string; fullName: string; email: string; mobile: string; setupPath: string; setupExpiresAt: string; messageQueued: boolean };
+  admin: { userId: string; fullName: string; email: string; mobile: string; setupPath: string; setupExpiresAt: string; messageQueued: boolean; emailStatus: string };
 }
 
 const initialForm = {
@@ -45,11 +46,11 @@ export default function ChampionshipLaunchpadPage() {
     if (!ready) return toast.error("Complete the required launch details");
     setLoading(true);
     try {
-      const { data } = await api.post<CreateResponse>("/championships", form);
+      const { data } = await api.post<CreateResponse>("/championships", form, { timeout: 30000 });
       await load();
       select(data.championship);
       setCreated(data);
-      toast.success("Championship and administrator provisioned");
+      toast.success(data.admin.emailStatus === "ACCEPTED" ? "Championship created and setup email sent" : "Championship created; setup email needs attention");
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Championship launch failed");
     } finally {
@@ -73,8 +74,9 @@ export default function ChampionshipLaunchpadPage() {
               <Summary label="Admin email" value={created.admin.email} icon={<MailCheck size={18}/>}/>
               <Summary label="Account setup link" value={typeof window === "undefined" ? created.admin.setupPath : window.location.origin + created.admin.setupPath} icon={<KeyRound size={18}/>}/>
               <Summary label="Setup expires" value={new Date(created.admin.setupExpiresAt).toLocaleString()} icon={<KeyRound size={18}/>}/>
-              <Summary label="Message status" value={created.admin.messageQueued ? "Queued" : "Not queued"} icon={<MessageSquareText size={18}/>}/>
+              <Summary label="Setup email" value={created.admin.emailStatus === "ACCEPTED" ? "Sent" : "Needs attention"} icon={<MessageSquareText size={18}/>}/>
             </div>
+            <SetupEmailButton key={created.admin.userId} initialStatus={created.admin.emailStatus} championshipId={created.championship.id} userId={created.admin.userId} onInvitation={(invitation, emailStatus) => setCreated({...created, admin: {...created.admin, setupPath: invitation.setupPath, setupExpiresAt: invitation.expiresAt, emailStatus}})}/>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/admin/championships" className="btn btn-primary justify-center py-3">View championships<ArrowRight size={16}/></Link>
               <button className="btn btn-ghost justify-center py-3" onClick={() => { setCreated(null); setForm(initialForm); }}>Launch another</button>

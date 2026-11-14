@@ -1,0 +1,11 @@
+{
+  "checkedAt": "2026-11-11T18:00:50.837Z",
+  "runtime": "Isolated Maven 3.9 / Java 17 container; source mounted read-only and copied to temporary working storage",
+  "suites": [
+    "ResendMailSenderTest",
+    "SetupEmailControllerTest",
+    "SetupEmailSecurityTest"
+  ],
+  "tests": 12,
+  "exitCode": 0
+}

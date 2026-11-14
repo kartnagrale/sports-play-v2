@@ -1,5 +1,7 @@
 # Play-Neml
 
+For the PlayArc laptop deployment, start with the [local setup and restart guide](docs/playarc/LOCAL-SETUP.md). It covers a fresh checkout, the existing laptop's private configuration, automatic setup emails, the HTTPS tunnel and safe shutdown.
+
 Sports-Play is a multi-tenant, multi-sport platform for championship provisioning, live player auctions, squad confirmation, league and playoff generation, cricket and badminton scoring, standings, and analytics.
 
 - Frontend: Next.js 16, React 19, Node 22, TypeScript, Tailwind
@@ -22,7 +24,7 @@ Only the loopback gateway publishes a port (8080 by default), behind your truste
 
 Run ./tools/verify-dockerization.ps1 for isolated verification. See the operations guide for safe commands, upgrades, matched database/photo backups and recovery. Never remove volumes or prune existing data.
 
-**CVE-2026-47890 and CVE-2026-47884 remain unresolved production security blockers.** Containerization is not production deployment approval; Phase 7 has not begun.
+**CVE-2026-47890 and CVE-2026-47884 remain unresolved production security blockers.** Containerization and local-demo publication are not production deployment approval. See the [release security decision](docs/phase-7/SECURITY-DECISION.md) and [current PlayArc report](docs/playarc/DEPLOYMENT-STATUS.md).
 
 ## Manual local setup
 
