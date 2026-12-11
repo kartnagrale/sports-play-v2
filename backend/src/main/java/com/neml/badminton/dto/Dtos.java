@@ -53,8 +53,8 @@ public class Dtos {
                                   BigDecimal bidIncrement, Integer maxSquadSize,
                                   Integer minMale, Integer minFemale,
                                   Long revision, List<BidDto> teamBids,BigDecimal minimumBid,BigDecimal maximumBid,Integer maximumPremiumPurchases,
-                                  List<com.neml.badminton.service.AuctionRuleEvaluator.TeamEligibility> teamEligibility, UUID turnTeamId,
-                                  BigDecimal nextBid, BigDecimal turnMaximumBid, boolean atMaximumBid,
+                                  List<com.neml.badminton.service.AuctionRuleEvaluator.TeamEligibility> teamEligibility, List<UUID> eligibleBidTeamIds,
+                                  BigDecimal nextBid, boolean atMaximumBid,
                                   List<UUID> maximumBidTeamIds) {}
 
     public record PlaceBidRequest(@NotNull UUID playerId, @NotNull UUID teamId,

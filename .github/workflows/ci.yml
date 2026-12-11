@@ -53,7 +53,7 @@ jobs:
         shell: pwsh
         run: |
           ./tools/apply-migrations.ps1
-          foreach ($migration in @('2026-10-28-phase4-player-import','2026-10-28-phase4-player-photo','2026-10-28-phase5-certificates','2026-10-28-phase5-certificate-navigation','2026-10-28-phase5-certificate-batches','2026-10-29-npl-auction-rules','2026-12-10-auction-turns')) {
+          foreach ($migration in @('2026-10-28-phase4-player-import','2026-10-28-phase4-player-photo','2026-10-28-phase5-certificates','2026-10-28-phase5-certificate-navigation','2026-10-28-phase5-certificate-batches','2026-10-29-npl-auction-rules','2026-12-10-auction-turns','2026-12-11-auction-open-bidding')) {
             ./tools/apply-migrations.ps1 -Migration $migration
           }
       - name: Backend including PostgreSQL integration tests

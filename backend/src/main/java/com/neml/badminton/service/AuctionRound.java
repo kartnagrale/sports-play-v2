@@ -1,32 +1,20 @@
 package com.neml.badminton.service;
 
 import com.neml.badminton.entity.Bid;
-import com.neml.badminton.entity.Team;
 
 import java.math.BigDecimal;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
 import java.util.random.RandomGenerator;
 
 record AuctionRound(Bid highest, BigDecimal minimum, BigDecimal maximum, boolean atMaximum,
-                    UUID turnTeamId, BigDecimal turnMaximum, List<Bid> maximumBids) {
+                    Map<UUID, BigDecimal> eligibleLimits, List<Bid> maximumBids) {
 
-    static AuctionRound calculate(BigDecimal opening, BigDecimal increment, BigDecimal configuredCap, List<Team> teams,
-                                  Map<UUID, BigDecimal> affordable,
-                                  List<Bid> newestFirst, UUID lastTurn) {
-        // Team IDs are stable even when display names change.
-        List<Team> ordered = teams.stream().sorted(Comparator.comparing(Team::getId)).toList();
-        Map<UUID, BigDecimal> limits = new LinkedHashMap<>();
-        for (Team team : ordered) {
-            BigDecimal limit = affordable.get(team.getId());
-            if (limit != null && limit.compareTo(opening) >= 0) {
-                limits.put(team.getId(), limit);
-            }
-        }
+    static AuctionRound calculate(BigDecimal opening, BigDecimal increment, BigDecimal configuredCap,
+                                  Map<UUID, BigDecimal> limits, List<Bid> newestFirst, Set<UUID> passed) {
         BigDecimal maximum = configuredCap != null ? configuredCap
                 : limits.values().stream().max(BigDecimal::compareTo).orElse(null);
         Bid highest = newestFirst.isEmpty() ? null : newestFirst.get(0);
@@ -49,24 +37,16 @@ record AuctionRound(Bid highest, BigDecimal minimum, BigDecimal maximum, boolean
                 }
             }
         }
-        List<UUID> order = ordered.stream().map(Team::getId).toList();
-        UUID anchorId = anchor == null ? null : anchor.getTeam().getId();
-        UUID previousTurn = lastTurn == null ? anchorId : lastTurn;
-        int cursor = previousTurn == null ? -1 : Collections.binarySearch(order, previousTurn);
-        if (cursor < -1) cursor = -cursor - 2;
-        UUID turn = null;
-        for (int offset = 1; offset <= order.size(); offset++) {
-            int index = cursor + offset;
-            if (anchorId == null && index >= order.size()) break;
-            UUID candidate = order.get(index % order.size());
-            if (candidate.equals(anchorId)) break;
-            BigDecimal limit = limits.get(candidate);
-            if (!matching.containsKey(candidate) && limit != null && limit.compareTo(minimum) >= 0) {
-                turn = candidate;
-                break;
+        Map<UUID, BigDecimal> eligible = new LinkedHashMap<>();
+        UUID leader = anchor == null ? null : anchor.getTeam().getId();
+        for (var team : limits.entrySet()) {
+            UUID teamId = team.getKey();
+            if (!teamId.equals(leader) && !matching.containsKey(teamId)
+                    && (!atMaximum || !passed.contains(teamId)) && team.getValue().compareTo(minimum) >= 0) {
+                eligible.put(teamId, team.getValue());
             }
         }
-        return new AuctionRound(anchor, minimum, maximum, atMaximum, turn, limits.get(turn),
+        return new AuctionRound(anchor, minimum, maximum, atMaximum, Map.copyOf(eligible),
                 List.copyOf(matching.values()));
     }
 

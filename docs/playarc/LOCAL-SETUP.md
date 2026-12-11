@@ -48,10 +48,10 @@ The existing Windows helpers expect the official `cloudflared.exe` and a token-o
 
 ## Move the existing demo to a company Windows PC
 
-1. Have company IT approve the Windows host, Docker Desktop with Linux containers, the hostname and network access. In PowerShell 7, clone the release branch with an authorized GitHub account.
+1. Have company IT approve the Windows host, Docker Desktop with Linux containers, the hostname and network access. In PowerShell 7, clone `main` with an authorized GitHub account.
 
    ```powershell
-   git clone --branch codex/playarc-company-deployment https://github.com/kartnagrale/sports-play-v2.git PlayArc
+   git clone --branch main https://github.com/kartnagrale/sports-play-v2.git PlayArc
    Set-Location PlayArc
    ```
 
@@ -80,6 +80,8 @@ The existing Windows helpers expect the official `cloudflared.exe` and a token-o
 4. For the live cutover, set `PUBLIC_ORIGIN` to the exact company approved HTTPS URL, `PUBLIC_SCHEME=https` and `AUTH_COOKIE_SECURE=true`, then rerun Compose with the same project and config. Have IT point its HTTPS reverse proxy or authorized tunnel to `http://localhost:18095`. If reusing an existing hostname, stop the old connector before routing traffic to the company PC so both databases cannot receive writes. Use a company authorized tunnel credential and keep it outside Git. For the existing helper, put `cloudflared.exe` and `tunnel.token` in `$private` and run `./tools/Start-PlayArcTunnel.ps1 -PrivateDirectory $private`.
 
 5. Verify `/api/health` and the spectator link on the approved HTTPS hostname itself. Have IT configure startup after reboot and backups for the database and photos before relying on the PC for scheduled auctions. [The deployment report](DEPLOYMENT-STATUS.md) records unresolved production release findings.
+
+For an existing company installation, pause bidding before updating. In the company checkout, run `git switch main` and `git pull --ff-only origin main`, then rerun the Compose start command in step 3 with the existing project and configuration. The migration service upgrades the existing database as the stack starts. The import helper is only for a new target.
 
 ## Safe shutdown
 

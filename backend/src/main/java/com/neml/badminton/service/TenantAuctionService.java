@@ -78,15 +78,14 @@ public class TenantAuctionService {
         squadConfirmations.assertRosterMutable(cid);
         if(req==null||req.playerId()==null||req.teamId()==null||req.amount()==null)bad("Player, team and amount are required");
         Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);if(s.getStatus()!=AuctionStatus.RUNNING)bad("Auction is not running");
-        if (req.revision() != null && !req.revision().equals(s.getVersion())) bad("This bidding turn has changed");
         Player p=players.findByIdAndChampionshipId(req.playerId(),cid).orElseThrow(()->notFound("Player"));
         Team t=teams.findByIdAndChampionshipId(req.teamId(),cid).orElseThrow(()->notFound("Team"));
         if(p.getAuction()==null||!p.getAuction().getId().equals(aid)||s.getCurrentPlayer()==null||!p.getId().equals(s.getCurrentPlayer().getId()))bad("Player is not on this auction block");
         AuctionRound round = round(s);
-        requireOpenTurn(s, round, t.getId());
+        BigDecimal limit = requireBiddingEligible(s, round, t.getId());
         if (req.amount().stripTrailingZeros().scale() > 2) bad("Bid must have at most two decimal places");
         if (req.amount().compareTo(round.minimum()) < 0) bad("Bid is below the minimum");
-        if (req.amount().compareTo(round.turnMaximum()) > 0
+        if (req.amount().compareTo(limit) > 0
                 || (round.atMaximum() && req.amount().compareTo(round.minimum()) != 0)) {
             bad("Bid exceeds the permitted maximum");
         }
@@ -101,7 +100,7 @@ public class TenantAuctionService {
         long sequence = bids.maxSequence(aid,cid)+1;
         bids.save(Bid.builder().championship(a.getChampionship()).auction(a).player(p).team(t)
                 .amount(req.amount()).sequenceNo(sequence).active(true).build());
-        s.setLastTurnTeamId(t.getId());
+        s.setLastBidTeamId(t.getId());
         AuctionRound updated = round(s);
         deadlineIfRunning(s, updated);
         broadcaster.broadcastEvent(cid,aid,"BID_PLACED",Map.of("teamName",t.getName(),"amount",req.amount(),"player",p.getFullName(),"sequence",sequence));
@@ -113,30 +112,36 @@ public class TenantAuctionService {
         Auction a = auction(cid, aid);
         AuctionState s = locked(cid, aid);
         if (s.getCurrentPlayer() == null || !s.getCurrentPlayer().getId().equals(request.playerId())
-                || !Objects.equals(s.getVersion(), request.revision())) bad("This bidding turn has changed");
+                || !Objects.equals(s.getVersion(), request.revision())) bad("The auction has changed. Refresh and try again.");
         AuctionRound round = round(s);
-        requireOpenTurn(s, round, request.teamId());
-        passLocked(cid, a, s, request.teamId());
+        if (!round.atMaximum()) bad("Passing is only available when matching the maximum bid");
+        requireBiddingEligible(s, round, request.teamId());
+        Set<UUID> passed = maximumBidPasses(s);
+        passed.add(request.teamId());
+        s.setMaximumBidPassTeamIds(passed.toArray(UUID[]::new));
+        AuctionRound updated = round(s);
+        if (updated.eligibleLimits().isEmpty() && !updated.tied()) {
+            sellLocked(cid, a, s, updated.highest());
+        }
         return publish(cid, aid, snapshot(cid, a, s));
     }
 
-    private void requireOpenTurn(AuctionState s, AuctionRound round, UUID teamId) {
+    private BigDecimal requireBiddingEligible(AuctionState s, AuctionRound round, UUID teamId) {
         if (s.getStatus() != AuctionStatus.RUNNING
                 || (s.getBidDeadline() != null && !Instant.now().isBefore(s.getBidDeadline()))) {
-            bad("This bidding turn is closed");
+            bad("Bidding is closed");
         }
-        if (!teamId.equals(round.turnTeamId())) bad("It is not this team's bidding turn");
+        if (round.highest() != null && teamId.equals(round.highest().getTeam().getId())) {
+            bad("Your team already holds the highest bid");
+        }
+        BigDecimal limit = round.eligibleLimits().get(teamId);
+        if (limit == null) bad("This team is not eligible to place the next bid");
+        return limit;
     }
 
-    private void passLocked(UUID cid, Auction a, AuctionState s, UUID teamId) {
-        s.setLastTurnTeamId(teamId);
-        AuctionRound updated = round(s);
-        if (updated.turnTeamId() == null && !updated.tied()) {
-            if (updated.highest() == null) unsoldLocked(cid, a, s);
-            else sellLocked(cid, a, s, updated.highest());
-        } else {
-            deadlineIfRunning(s, updated);
-        }
+    private Set<UUID> maximumBidPasses(AuctionState state) {
+        var passIds = state.getMaximumBidPassTeamIds();
+        return passIds == null ? new HashSet<>() : new HashSet<>(Arrays.asList(passIds));
     }
 
     @Transactional public AuctionStateDto draw(UUID cid, UUID aid, UUID playerId) {
@@ -147,7 +152,7 @@ public class TenantAuctionService {
             bad("This player is no longer on the block");
         }
         AuctionRound round = round(s);
-        if (!round.tied() || round.turnTeamId() != null) bad("The maximum bid draw is not ready");
+        if (!round.tied() || !round.eligibleLimits().isEmpty()) bad("The maximum bid draw is not ready");
         Bid winner = round.draw(drawRandom);
         String playerName = s.getCurrentPlayer().getFullName();
         s.setStatus(AuctionStatus.RUNNING);
@@ -165,7 +170,7 @@ public class TenantAuctionService {
     private void requireNoMaximumRound(AuctionState state) {
         if (state.getCurrentPlayer() == null) return;
         AuctionRound round = round(state);
-        if (round.atMaximum() && (round.tied() || round.turnTeamId() != null)) {
+        if (round.atMaximum() && (round.tied() || !round.eligibleLimits().isEmpty())) {
             bad("Complete the maximum bid round before moving on");
         }
     }
@@ -173,7 +178,7 @@ public class TenantAuctionService {
     @Transactional public AuctionStateDto undo(UUID cid,UUID aid){
         squadConfirmations.assertRosterMutable(cid);
         Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);if(s.getCurrentPlayer()==null)bad("No active player");Bid b=highest(cid,aid,s.getCurrentPlayer());
-        b.setActive(false);bids.save(b);s.setLastTurnTeamId(null);deadlineIfRunning(s);states.save(s);broadcaster.broadcastEvent(cid,aid,"BID_UNDONE",Map.of("amount",b.getAmount(),"teamName",b.getTeam().getName()));
+        b.setActive(false);bids.save(b);s.setLastBidTeamId(null);s.setMaximumBidPassTeamIds(null);deadlineIfRunning(s);states.save(s);broadcaster.broadcastEvent(cid,aid,"BID_UNDONE",Map.of("amount",b.getAmount(),"teamName",b.getTeam().getName()));
         return publish(cid,aid,snapshot(cid,a,s));
     }
     @Transactional public AuctionStateDto sell(UUID cid,UUID aid){squadConfirmations.assertRosterMutable(cid);Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);if(s.getCurrentPlayer()==null)bad("No active player");requireNoMaximumRound(s);sellLocked(cid,a,s,highest(cid,aid,s.getCurrentPlayer()));return publish(cid,aid,snapshot(cid,a,s));}
@@ -207,7 +212,7 @@ public class TenantAuctionService {
         if(p.getAuction()==null||!p.getAuction().getId().equals(aid)||(p.getStatus()!=PlayerStatus.AVAILABLE&&p.getStatus()!=PlayerStatus.UNSOLD))bad("Player is not available in this auction");
         if(s.getCurrentPlayer()!=null&&s.getCurrentPlayer().getStatus()==PlayerStatus.ON_BLOCK){s.getCurrentPlayer().setStatus(PlayerStatus.AVAILABLE);players.save(s.getCurrentPlayer());}
         requireNoMaximumRound(s);
-        p.setStatus(PlayerStatus.ON_BLOCK);players.save(p);s.setCurrentPlayer(p);s.setLastTurnTeamId(null);if(s.getStatus()==AuctionStatus.COMPLETED){s.setStatus(AuctionStatus.NOT_STARTED);a.setStatus(AuctionStatus.NOT_STARTED);}
+        p.setStatus(PlayerStatus.ON_BLOCK);players.save(p);s.setCurrentPlayer(p);s.setLastBidTeamId(null);s.setMaximumBidPassTeamIds(null);if(s.getStatus()==AuctionStatus.COMPLETED){s.setStatus(AuctionStatus.NOT_STARTED);a.setStatus(AuctionStatus.NOT_STARTED);}
         deadlineIfRunning(s);save(a,s);return publish(cid,aid,snapshot(cid,a,s));
     }
     @Transactional public AuctionStateDto resetUnsold(UUID cid,UUID aid){
@@ -225,7 +230,7 @@ public class TenantAuctionService {
         p.setBasePrice(amount);
         players.save(p);
         if (s.getCurrentPlayer() != null && s.getCurrentPlayer().getId().equals(playerId)) {
-            s.setLastTurnTeamId(null);
+            s.setLastBidTeamId(null);s.setMaximumBidPassTeamIds(null);
             deadlineIfRunning(s);
             publish(cid,aid,snapshot(cid,a,s));
         }
@@ -245,7 +250,6 @@ public class TenantAuctionService {
         UUID cid = s.getChampionship().getId();
         AuctionRound round = round(s);
         if (round.tied()) s.setBidDeadline(null);
-        else if (round.turnTeamId() != null) passLocked(cid, a, s, round.turnTeamId());
         else if (round.highest() != null) sellLocked(cid, a, s, round.highest());
         else unsoldLocked(cid, a, s);
         publish(cid, a.getId(), snapshot(cid, a, s));
@@ -273,7 +277,7 @@ public class TenantAuctionService {
             if (eligibility.unavailableReason() == null) affordable.put(team.getId(),eligibility.maximumAffordableBid());
         }
         return AuctionRound.calculate(opening,config(cid).getBidIncrement(),rules.maximumBid(),
-                participants,affordable,activeBids(s.getAuction(),player),s.getLastTurnTeamId());
+                affordable,activeBids(s.getAuction(),player),maximumBidPasses(s));
     }
 
     private AuctionStateDto snapshot(UUID cid,Auction a,AuctionState s){
@@ -294,13 +298,13 @@ public class TenantAuctionService {
                 remaining,s.getBidDeadline(),s.getTimerSeconds(),cfg.getBidIncrement(),cfg.getMaxSquadSize(),
                 cfg.getMinMale(),cfg.getMinFemale(),s.getVersion(),teamBids,rules.minimumBid(),
                 round==null?rules.maximumBid():round.maximum(),rules.maximumPremiumPurchases(),eligibility,
-                round==null?null:round.turnTeamId(),round==null?null:round.minimum(),round==null?null:round.turnMaximum(),
+                round==null?List.of():List.copyOf(round.eligibleLimits().keySet()),round==null?null:round.minimum(),
                 round!=null&&round.atMaximum(),round==null?List.of():round.maximumBids().stream()
                         .map(bid->bid.getTeam().getId()).toList());
     }
 
     private void selectNext(Auction a,AuctionState s){
-        s.setLastTurnTeamId(null);
+        s.setLastBidTeamId(null);s.setMaximumBidPassTeamIds(null);
         Player p=players.findFirstByAuctionIdAndChampionshipIdAndStatusOrderByAuctionOrderAsc(a.getId(),s.getChampionship().getId(),PlayerStatus.AVAILABLE).orElse(null);
         if(p!=null){p.setStatus(PlayerStatus.ON_BLOCK);players.save(p);}
         s.setCurrentPlayer(p);

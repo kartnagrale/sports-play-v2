@@ -24,3 +24,4 @@ docs/sql/**
 
 !docs/sql/2026-10-29-npl-auction-rules.sql
 !docs/sql/2026-12-10-auction-turns.sql
+!docs/sql/2026-12-11-auction-open-bidding.sql

@@ -1,4 +1,4 @@
-param([string]$Psql='psql',[switch]$LegacyCredentials,[ValidateSet('2026-10-28-phase4-player-import','2026-10-28-phase4-player-photo','2026-10-28-phase5-certificates','2026-10-28-phase5-certificate-navigation','2026-10-28-phase5-certificate-batches','2026-10-29-npl-auction-rules','2026-12-10-auction-turns')][string]$Migration)
+param([string]$Psql='psql',[switch]$LegacyCredentials,[ValidateSet('2026-10-28-phase4-player-import','2026-10-28-phase4-player-photo','2026-10-28-phase5-certificates','2026-10-28-phase5-certificate-navigation','2026-10-28-phase5-certificate-batches','2026-10-29-npl-auction-rules','2026-12-10-auction-turns','2026-12-11-auction-open-bidding')][string]$Migration)
 $ErrorActionPreference='Stop'
 $repoRoot=Split-Path $PSScriptRoot -Parent
 $version=if($LegacyCredentials){'2026-10-27-phase1-legacy-credentials'}else{'2026-10-27-phase1-account-security'}

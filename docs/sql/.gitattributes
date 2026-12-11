@@ -9,3 +9,4 @@ phase1-init.sh text eol=lf
 2026-10-28-phase5-certificate-batches.sql text eol=crlf
 2026-10-29-npl-auction-rules.sql text eol=crlf
 2026-12-10-auction-turns.sql text eol=lf
+2026-12-11-auction-open-bidding.sql text eol=lf
