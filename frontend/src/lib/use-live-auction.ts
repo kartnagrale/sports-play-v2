@@ -55,6 +55,10 @@ export function useLiveAuction(championshipId?: string, auctionId?: string | nul
         else apply(event.data);
       } else if (event.type === "PLAYER_PHOTO_UPDATED" && connected && model.ready) void reconcile(false,true);
       else if (event.type === "PLAYER_SOLD" && connected && model.sale(event.data)) setSale(event.data);
+      else if (event.type === "MAXIMUM_BID_DRAW" && connected && model.ready) {
+        const candidates = event.data.teams.map((team: {name:string}) => team.name).join(", ");
+        setOutcome({text:`Maximum bid draw: ${event.data.winnerTeamName} won among ${candidates}.`,revision:event.data.revision});
+      }
       else if (event.type === "COIN_TOSS" && connected && model.ready) setOutcome({text:`Coin toss winner: ${event.data.winnerTeamName}`,revision:model.snapshot!.revision});
       else if (event.type === "PLAYER_UNSOLD" && connected && model.matchesResult(event.data.playerId,event.data.revision)) setOutcome({text:`${event.data.player} went unsold. No purchase was made.`,revision:event.data.revision});
     }, online => {

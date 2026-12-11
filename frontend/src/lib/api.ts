@@ -198,6 +198,7 @@ export interface AuctionStateDto {
   minimumBid?:number;maximumBid?:number|null;maximumPremiumPurchases?:number|null;teamEligibility?:TeamAuctionEligibility[];
   revision: number;
   teamBids: BidDto[];
+  turnTeamId?: string; nextBid?: number; turnMaximumBid?: number; atMaximumBid: boolean; maximumBidTeamIds: string[];
   status: "NOT_STARTED" | "RUNNING" | "PAUSED" | "COMPLETED";
   currentPlayer?: PlayerDto | null;
   highestBid?: BidDto | null;

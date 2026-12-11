@@ -26,13 +26,16 @@ class AuctionPresentationTest {
     final ChampionshipRepository championships=mock(ChampionshipRepository.class);
     final TenantAuctionService service=new TenantAuctionService(auctions,states,players,teams,bids,settings,
             mock(AuctionBroadcaster.class),mock(TransactionTemplate.class),mock(SquadConfirmationService.class),
-            championships,mock(ConfigurationSectionService.class),mock(jakarta.persistence.EntityManager.class),evaluator);
+            championships,mock(ConfigurationSectionService.class),evaluator);
     void prepare() {
         when(evaluator.rules(cid)).thenReturn(new AuctionBidRules.Rules(11,11,0,3,BigDecimal.valueOf(5000),BigDecimal.valueOf(15000),4));
         when(auctions.findByIdAndChampionshipId(aid,cid)).thenReturn(Optional.of(auction));
-        when(states.findByAuctionIdAndChampionshipId(aid,cid)).thenReturn(Optional.of(state));
+        when(states.findByAuctionIdForUpdate(aid,cid)).thenReturn(Optional.of(state));
         when(settings.findByChampionshipId(cid)).thenReturn(Optional.of(mock(TournamentSettings.class)));
         when(auction.getId()).thenReturn(aid);
+        when(state.getAuction()).thenReturn(auction);
+        when(state.getChampionship()).thenReturn(Championship.builder().id(cid).build());
+        when(auction.getChampionship()).thenReturn(Championship.builder().id(cid).build());
         when(state.getVersion()).thenReturn(17L);
         when(state.getStatus()).thenReturn(AuctionStatus.RUNNING);
     }
@@ -40,7 +43,7 @@ class AuctionPresentationTest {
         prepare();
         Player player=mock(Player.class); Team team=mock(Team.class); Bid bid=mock(Bid.class);
         UUID pid=UUID.randomUUID(), tid=UUID.randomUUID(), bidId=UUID.randomUUID();
-        when(state.getCurrentPlayer()).thenReturn(player);when(player.getId()).thenReturn(pid);
+        when(state.getCurrentPlayer()).thenReturn(player);when(player.getId()).thenReturn(pid);when(player.getBasePrice()).thenReturn(BigDecimal.valueOf(5000));
         when(bid.getId()).thenReturn(bidId);when(bid.getPlayer()).thenReturn(player);when(bid.getTeam()).thenReturn(team);
         when(team.getId()).thenReturn(tid);when(bid.getAmount()).thenReturn(BigDecimal.valueOf(50000));when(bid.getActive()).thenReturn(true);
         // History is deliberately empty: leaderboard must use the independent complete query.
@@ -75,10 +78,18 @@ class AuctionPresentationTest {
         when(teams.findByIdAndChampionshipId(team.getId(),cid)).thenReturn(Optional.of(team));
         TournamentSettings config=TournamentSettings.builder().playerBasePrice(new BigDecimal("5000")).bidIncrement(new BigDecimal("1000")).build();
         when(settings.findByChampionshipId(cid)).thenReturn(Optional.of(config));
-        if(existingBid)when(bids.findFirstByAuctionIdAndChampionshipIdAndPlayerAndActiveTrueOrderBySequenceNoDesc(aid,cid,player))
-                .thenReturn(Optional.of(Bid.builder().amount(new BigDecimal("5000")).build()));
+        Team previous = Team.builder().id(new UUID(0, 1)).build();
+        when(teams.findAllByChampionshipIdOrderByName(cid)).thenReturn(existingBid ? List.of(previous,team) : List.of(team));
+        when(evaluator.evaluate(cid,team,player,new BigDecimal("5000"))).thenReturn(
+                new AuctionRuleEvaluator.TeamEligibility(team.getId(),0,4,11,0,3,0,0,BigDecimal.valueOf(15000),null));
+        if (existingBid) {
+            when(evaluator.evaluate(cid,previous,player,new BigDecimal("5000"))).thenReturn(
+                    new AuctionRuleEvaluator.TeamEligibility(previous.getId(),0,4,11,0,3,0,0,BigDecimal.valueOf(15000),null));
+            when(bids.findAllByAuctionIdAndChampionshipIdAndPlayerAndActiveTrueOrderBySequenceNoDesc(aid,cid,player))
+                    .thenReturn(List.of(Bid.builder().team(previous).amount(new BigDecimal("5000")).build()));
+        }
         var rejected=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.bid(cid,aid,
-                new com.neml.badminton.dto.Dtos.PlaceBidRequest(player.getId(),team.getId(),new BigDecimal(amount))));
+                new com.neml.badminton.dto.Dtos.PlaceBidRequest(player.getId(),team.getId(),new BigDecimal(amount),17L)));
         assertEquals(400,rejected.getStatusCode().value());assertTrue(rejected.getReason().contains("configured increment"));
         verify(bids,never()).save(any());verify(teams,never()).save(any());
         assertEquals(new BigDecimal("100000"),team.getPurseRemaining());

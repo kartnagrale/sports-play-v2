@@ -13,6 +13,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AuctionStateRepository extends JpaRepository<AuctionState, UUID> {
+    @Query("select s.championship.id from AuctionState s where s.id = :id")
+    Optional<UUID> findChampionshipId(@Param("id") UUID id);
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<AuctionState> findByAuctionIdAndChampionshipId(UUID auctionId, UUID championshipId);
     List<AuctionState> findAllByChampionshipId(UUID championshipId);

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Eye } from "lucide-react";
@@ -13,9 +13,13 @@ import { Button, Field, Input } from "@/components/ui";
 export default function JoinRoomPage() {
   const router = useRouter(); const setViewer = useChampionship(state => state.setViewer);
   const [roomCode, setRoomCode] = useState(""); const [passcode, setPasscode] = useState(""); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("auction");
+    if (code) setRoomCode(code);
+  }, []);
   async function submit(event: FormEvent) {
     event.preventDefault(); if (loading) return; setLoading(true); setError("");
-    try { const { data } = await api.post<{ token: string; championship: ChampionshipDto }>("/championships/join-room", { roomCode, passcode }); setViewer(data.championship, data.token); toast.success(`Joined ${data.championship.name} in viewer mode`); router.replace("/dashboard"); }
+    try { const { data } = await api.post<{ token: string; championship: ChampionshipDto }>("/championships/join-room", { roomCode, passcode }); setViewer(data.championship, data.token); toast.success(`Joined ${data.championship.name} in viewer mode`); router.replace(new URLSearchParams(window.location.search).has("auction") ? "/auction/broadcast" : "/dashboard"); }
     catch (err: unknown) { setError((err as { response?: { data?: { message?: string } } }).response?.data?.message || "Could not join that room. Check the room code and passcode."); }
     finally { setLoading(false); }
   }

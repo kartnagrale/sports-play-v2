@@ -46,6 +46,34 @@ For HTTPS plus automatic email, configure a named Cloudflare tunnel and verified
 
 The existing Windows helpers expect the official `cloudflared.exe` and a token-only `tunnel.token` in `%LOCALAPPDATA%/PlayArc/laptop-demo` (or their `-PrivateDirectory` override). A different computer needs its own authorized connector configuration; Git does not provision Cloudflare DNS or transfer connector secrets. See the [Cloudflare connector instructions](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/) and [current deployment report](DEPLOYMENT-STATUS.md).
 
+## Move the existing demo to a company Windows PC
+
+1. Have company IT approve the Windows host, Docker Desktop with Linux containers, the hostname and network access. In PowerShell 7, clone the release branch with an authorized GitHub account.
+
+   ```powershell
+   git clone --branch codex/playarc-company-deployment https://github.com/kartnagrale/sports-play-v2.git PlayArc
+   Set-Location PlayArc
+   ```
+
+2. Copy the private export folder containing `playarc.dump`, `player-photos.tar.gz` and `SHA256SUMS.txt` using a company approved transfer method. These files contain account and championship data. Create a private config from `.env.docker.example` outside the checkout. Use `COMPOSE_PROJECT_NAME=playarc-company`, `HTTP_PORT=18095`, fresh PostgreSQL passwords and a fresh JWT secret. Set `APP_BOOTSTRAP_ENABLED=false` to keep the imported accounts. Leave email disabled until you supply authorized sender credentials. For a local rehearsal use `PUBLIC_ORIGIN=http://localhost:18095`, `PUBLIC_SCHEME=http` and `AUTH_COOKIE_SECURE=false`.
+
+3. Import into the new project, start it, and check health. The restore helper verifies the export checksums and requires an empty target.
+
+   ```powershell
+   $private = Join-Path $env:LOCALAPPDATA 'PlayArc/company'
+   $config = Join-Path $private 'company.env'
+   $transfer = Join-Path $private 'transfer'
+   ./tools/Restore-PlayArcCompanyData.ps1 -Config $config -TransferDirectory $transfer
+   docker compose --env-file $config -p playarc-company -f docker-compose.yml -f compose.playarc.yml up -d --build --wait --wait-timeout 240
+   Invoke-RestMethod http://localhost:18095/api/health
+   ```
+
+   Sign in with the imported account. Check the championship, menus, teams and paused auction. Open `http://localhost:18095/room/join?auction=CRIC-9782` in a separate browser session to verify spectator access.
+
+4. For the live cutover, set `PUBLIC_ORIGIN` to the exact company approved HTTPS URL, `PUBLIC_SCHEME=https` and `AUTH_COOKIE_SECURE=true`, then rerun Compose with the same project and config. Have IT point its HTTPS reverse proxy or authorized tunnel to `http://localhost:18095`. If reusing an existing hostname, stop the old connector before routing traffic to the company PC so both databases cannot receive writes. Use a company authorized tunnel credential and keep it outside Git. For the existing helper, put `cloudflared.exe` and `tunnel.token` in `$private` and run `./tools/Start-PlayArcTunnel.ps1 -PrivateDirectory $private`.
+
+5. Verify `/api/health` and the spectator link on the approved HTTPS hostname itself. Have IT configure startup after reboot and backups for the database and photos before relying on the PC for scheduled auctions. [The deployment report](DEPLOYMENT-STATUS.md) records unresolved production release findings.
+
 ## Safe shutdown
 
 From the same checkout:

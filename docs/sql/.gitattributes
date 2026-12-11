@@ -2,3 +2,10 @@
 2026-10-27-phase1-legacy-credentials.sql text eol=lf
 phase1-apply.psql text eol=lf
 phase1-init.sh text eol=lf
+2026-10-28-phase4-player-import.sql text eol=crlf
+2026-10-28-phase4-player-photo.sql text eol=crlf
+2026-10-28-phase5-certificates.sql text eol=crlf
+2026-10-28-phase5-certificate-navigation.sql text eol=crlf
+2026-10-28-phase5-certificate-batches.sql text eol=crlf
+2026-10-29-npl-auction-rules.sql text eol=crlf
+2026-12-10-auction-turns.sql text eol=lf

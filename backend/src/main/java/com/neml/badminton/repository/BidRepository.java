@@ -16,6 +16,7 @@ public interface BidRepository extends JpaRepository<Bid, UUID> {
     List<Bid> findTop50ByAuctionIdAndChampionshipIdOrderBySequenceNoDesc(UUID auctionId, UUID championshipId);
     Optional<Bid> findFirstByAuctionIdAndChampionshipIdAndPlayerAndActiveTrueOrderBySequenceNoDesc(UUID auctionId, UUID championshipId, Player player);
     // One highest ACTIVE bid per team for this player, independent of the history window.
+    List<Bid> findAllByAuctionIdAndChampionshipIdAndPlayerAndActiveTrueOrderBySequenceNoDesc(UUID auctionId, UUID championshipId, Player player);
     @Query("select b from Bid b where b.auction.id = :auctionId and b.championship.id = :championshipId " +
            "and b.player = :player and b.active = true and not exists (select newer.id from Bid newer " +
            "where newer.auction = b.auction and newer.championship = b.championship and newer.player = b.player " +

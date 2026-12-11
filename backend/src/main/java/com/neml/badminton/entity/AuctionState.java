@@ -32,11 +32,14 @@ public class AuctionState {
     @Column(nullable = false)
     private AuctionStatus status = AuctionStatus.NOT_STARTED;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_player_id")
     private Player currentPlayer;
 
     private Integer timerSeconds;
 
     private java.time.Instant bidDeadline;
+
+    @Column(name = "last_turn_team_id")
+    private UUID lastTurnTeamId;
 }
