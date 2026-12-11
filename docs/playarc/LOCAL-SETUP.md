@@ -55,7 +55,14 @@ The existing Windows helpers expect the official `cloudflared.exe` and a token-o
    Set-Location PlayArc
    ```
 
-2. Copy the private export folder containing `playarc.dump`, `player-photos.tar.gz` and `SHA256SUMS.txt` using a company approved transfer method. These files contain account and championship data. Create a private config from `.env.docker.example` outside the checkout. Use `COMPOSE_PROJECT_NAME=playarc-company`, `HTTP_PORT=18095`, fresh PostgreSQL passwords and a fresh JWT secret. Set `APP_BOOTSTRAP_ENABLED=false` to keep the imported accounts. Leave email disabled until you supply authorized sender credentials. For a local rehearsal use `PUBLIC_ORIGIN=http://localhost:18095`, `PUBLIC_SCHEME=http` and `AUTH_COOKIE_SECURE=false`.
+2. For the final move, pause the auction on the laptop and stop application writes. Run these commands on the **laptop** from the release checkout. The database must stay running for the export. Leave the old backend stopped until cutover.
+
+   ```powershell
+   docker stop playarc-laptop-demo-backend-1
+   ./tools/Export-PlayArcLaptopData.ps1
+   ```
+
+   Copy the resulting private folder containing `playarc.dump`, `player-photos.tar.gz` and `SHA256SUMS.txt` using a company approved transfer method. These files contain account and championship data. If you use an earlier export for a rehearsal, use a separate Compose project from the final import. On the company PC, create a private config from `.env.docker.example` outside the checkout. Use `COMPOSE_PROJECT_NAME=playarc-company`, `HTTP_PORT=18095`, fresh PostgreSQL passwords and a fresh JWT secret. Set `APP_BOOTSTRAP_ENABLED=false` to keep the imported accounts. Leave email disabled until you supply authorized sender credentials. For a local rehearsal use `PUBLIC_ORIGIN=http://localhost:18095`, `PUBLIC_SCHEME=http` and `AUTH_COOKIE_SECURE=false`.
 
 3. Import into the new project, start it, and check health. The restore helper verifies the export checksums and requires an empty target.
 
