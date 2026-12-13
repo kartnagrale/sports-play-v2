@@ -10,6 +10,10 @@ public class CricketMatchState {
  @Column(name="toss_decision",length=8) private String tossDecision;
  @Column(name="target_runs") private Integer targetRuns;
  @Column(name="result_text",length=255) private String resultText;
+ @Column(name="outcome_type",length=16) private String outcomeType;
+ @Column(name="best_batter_id") private UUID bestBatterId;
+ @Column(name="best_bowler_id") private UUID bestBowlerId;
+ @Column(name="player_of_match_id") private UUID playerOfMatchId;
  @Column(name="super_over_count",nullable=false) @Builder.Default private Integer superOverCount=0;
  @Column(name="updated_at",nullable=false) private Instant updatedAt;
  @PrePersist @PreUpdate void touch(){updatedAt=Instant.now();}

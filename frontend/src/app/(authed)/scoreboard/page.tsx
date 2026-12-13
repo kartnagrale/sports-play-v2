@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { api, StandingDto } from "@/lib/api";
+import { CompetitionConfigurationDto, StandingDto } from "@/lib/api";
+import { CricketPointsTable } from "@/components/CricketRoom";
 import { useChampionship } from "@/lib/championship";
 import { useMatchUpdates } from "@/lib/use-match-updates";
 import { useTenantResource } from "@/lib/use-resource";
@@ -11,6 +12,7 @@ import { Trophy, RefreshCw, AlertTriangle } from "lucide-react";
 
 export default function ScoreboardPage() {
   const cricket = useChampionship(s => s.active?.sportType) === "CRICKET";
+  const rules=useTenantResource<CompetitionConfigurationDto>(cricket ? "/competition/configuration" : null);
   const [penaltiesOn,setPenaltiesOn]=useState(true);
   const [search,setSearch]=useState("");
   const standings=useTenantResource<StandingDto[]>('/analytics/standings?penalties='+penaltiesOn);
@@ -21,6 +23,7 @@ export default function ScoreboardPage() {
   if(loading)return <PortalLoading/>;
   if(standings.error)return <ErrorState description={standings.error} onRetry={load}/>;
 
+  if(cricket) return <div className="portal-page"><CricketPointsTable rows={rows} rules={rules.data}/></div>;
   const anyPenalty = rows.some((r) => r.penalty > 0);
   const noMatches = rows.every((r) => r.played === 0);
 

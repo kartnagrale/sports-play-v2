@@ -219,6 +219,8 @@ export interface StandingDto {
   played: number;
   won: number;
   lost: number;
+  tied: number;
+  noResult: number;
   formatWins: number;
   formatLosses: number;
   formatDiff: number;
@@ -323,8 +325,8 @@ export interface MatchDto {
   fixtureKey: string;
   seedA?: number | null;
   seedB?: number | null;
-  teamA: { id: string; name: string; shortCode: string; primaryColor: string };
-  teamB: { id: string; name: string; shortCode: string; primaryColor: string };
+  teamA: { id: string; name: string; shortCode: string; primaryColor: string; logoUrl?: string | null };
+  teamB: MatchDto["teamA"];
   scheduledAt: string;
   status: "SCHEDULED" | "LIVE" | "COMPLETED";
   winner?: {
@@ -528,6 +530,12 @@ export interface CricketDeliveryDto {
   dismissalType?: string | null;
   legalBall: boolean;
   totalRuns: number;
+  wicketPlayerId?: string | null;
+  fielderPlayerId?: string | null;
+  incomingPlayerId?: string | null;
+  completedRuns?: number | null;
+  boundary?: "FOUR" | "SIX" | null;
+  crossedOnDismissal: boolean;
 }
 export interface CricketInningsDto {
   id: string;
@@ -543,21 +551,14 @@ export interface CricketInningsDto {
   requiredRunRate?: number | null;
   nextStrikerPlayerId?: string | null;
   nextNonStrikerPlayerId?: string | null;
-  batters: {
-    playerId: string;
-    runs: number;
-    balls: number;
-    fours: number;
-    sixes: number;
-    out: boolean;
-  }[];
-  bowlers: {
-    playerId: string;
-    runsConceded: number;
-    wickets: number;
-    legalBalls: number;
-    overs: string;
-  }[];
+  nextBowlerPlayerId?: string | null;
+  eligibleBowlerIds: string[];
+  availableBatterIds: string[];
+  ballsRemaining: number;
+  currentRunRate: number | null;
+  freeHit: boolean;
+  batters: CricketBatterDto[];
+  bowlers: CricketBowlerDto[];
   deliveries: CricketDeliveryDto[];
 }
 export interface CricketMatchStateDto {
@@ -566,6 +567,47 @@ export interface CricketMatchStateDto {
   tossDecision?: "BAT" | "BOWL" | null;
   resultText?: string | null;
   innings: CricketInningsDto[];
+  playingSides: Record<string, string[]>;
+  oversPerInnings: number;
+  status: MatchDto["status"];
+  winnerTeamId?: string | null;
+  resultRevision: number;
+  resultPending: boolean;
+  awards: CricketAwardDto[];
+}
+export interface CricketBatterDto {
+  playerId: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  out: boolean;
+  dismissal?: string | null;
+  strikeRate: number | null;
+}
+export interface CricketBowlerDto {
+  playerId: string;
+  runsConceded: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  maidens: number;
+  wides: number;
+  noBalls: number;
+  economy: number | null;
+}
+export interface CricketAwardDto {
+  category: "BEST_BATTER" | "BEST_BOWLER" | "PLAYER_OF_THE_MATCH";
+  playerId: string;
+  runs: number;
+  balls: number;
+  wickets: number;
+  runsConceded: number;
+  legalBalls: number;
+}
+export interface CricketTournamentStatsDto {
+  batting: CricketBatterDto[];
+  bowling: CricketBowlerDto[];
 }
 export interface QuotaRuleDto {
   ruleCode: string;

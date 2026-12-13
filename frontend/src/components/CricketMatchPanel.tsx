@@ -1,565 +1,347 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  api,
-  CricketMatchStateDto,
-  CricketSportConfiguration,
-  MatchDto,
-  PlayerDto,
-} from "@/lib/api";
-import { toast } from "sonner";
-import { Check, Loader2, RotateCcw } from "lucide-react";
 
-export function CricketMatchPanel({
-  championshipId,
-  match,
-  players,
-  canManage,
-}: {
-  championshipId: string;
-  match: MatchDto;
-  players: PlayerDto[];
-  canManage: boolean;
+import Link from "next/link";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {RotateCcw} from "lucide-react";
+import {api, type CricketDeliveryDto, type CricketInningsDto, type CricketMatchStateDto,
+  type CricketSportConfiguration, type MatchDto, type PlayerDto} from "@/lib/api";
+import {createMatchSocket} from "@/lib/ws";
+import {CricketBanner, CricketCurrent, CricketScorecards, scoringPanel} from "./CricketScorecard";
+import {CricketSelect, CricketSetup} from "./CricketSetup";
+import {ballPayload, CricketDeliveryForm, emptyBall, forCorrection, totalRuns, type DeliveryDraft} from "./CricketDeliveryForm";
+
+const BUTTON = "min-h-12 rounded-lg border px-2 py-2 font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 text-[#fff] focus-visible:outline-blue-700 dark:focus-visible:outline-blue-200 disabled:opacity-50 enabled:active:translate-y-px";
+const BLUE = BUTTON + " border-[#3987de] bg-gradient-to-b from-[#116cce] to-[#104588] enabled:hover:brightness-95";
+const PURPLE = BUTTON + " border-[#8167d8] bg-gradient-to-b from-[#6039b7] to-[#382879] enabled:hover:brightness-95";
+const RED = BUTTON + " border-[#df5270] bg-[#aa1f42] enabled:hover:bg-[#921737]";
+const awardLabels = {BEST_BATTER: "Best Batter", BEST_BOWLER: "Best Bowler", PLAYER_OF_THE_MATCH: "Player of the Match"};
+type Edit = {innings: CricketInningsDto; ball: CricketDeliveryDto; draft: DeliveryDraft; later: Record<number, DeliveryDraft>; discard?: number; trimChase?: boolean; restartLater?: boolean};
+type Pending = {inningsId: string; expectedInningsVersion: number; ball: ReturnType<typeof ballPayload>; idempotencyKey: string};
+
+function errorMessage(error: unknown, fallback: string) {
+  const response = (error as {response?: {data?: {message?: string; detail?: string}}})?.response;
+  return response?.data?.message || response?.data?.detail || fallback;
+}
+
+export function CricketMatchPanel({championshipId, match, players, canManage, compact = false}: {
+  championshipId: string; match: MatchDto; players: PlayerDto[]; canManage: boolean; compact?: boolean;
 }) {
   const base = `/championships/${championshipId}/cricket/matches/${match.id}`;
-  const previousBatters=useRef<string|null>(null);
-  const [state, setState] = useState<CricketMatchStateDto | null>(null),
-    [config, setConfig] = useState<CricketSportConfiguration | null>(null),
-    [busy, setBusy] = useState("");
-  const [xi, setXi] = useState<Record<string, string[]>>({}),
-    [captain, setCaptain] = useState<Record<string, string>>({}),
-    [keepers, setKeepers] = useState<Record<string, string[]>>({});
-  const [tossWinner, setTossWinner] = useState(match.teamA.id),
-    [decision, setDecision] = useState<"BAT" | "BOWL">("BAT"),
-    [batting, setBatting] = useState(match.teamA.id);
-  const [ball, setBall] = useState({
-    strikerPlayerId: "",
-    nonStrikerPlayerId: "",
-    bowlerPlayerId: "",
-    batterRuns: 0,
-    wides: 0,
-    noBalls: 0,
-    byes: 0,
-    legByes: 0,
-    penaltyRuns: 0,
-    wicket: false,
-    dismissalType: "",
-  });
-  const load = useCallback( () => {
-    return Promise.all([
-        api.get<CricketSportConfiguration>(
-          `/championships/${championshipId}/sport-configuration/cricket`,
-        ),
-        api
-          .get<CricketMatchStateDto>(base)
-          .catch((e) =>
-            e?.response?.status === 404 ? { data: null } : Promise.reject(e),
-          ),
-      ]).then(([c, s]) => {
-setConfig(c.data);
-      setState(s.data);
-      const live=s.data?.innings.find(innings=>innings.status==="LIVE");
-      const pair=live?.nextStrikerPlayerId&&live.nextNonStrikerPlayerId
-        ?`${live.nextStrikerPlayerId}:${live.nextNonStrikerPlayerId}`:null;
-      if(pair!==previousBatters.current&&pair)setBall(current=>({...current,
-        strikerPlayerId:live?.nextStrikerPlayerId || "",nonStrikerPlayerId:live?.nextNonStrikerPlayerId || ""}));
-      previousBatters.current=pair;
+  const [state, setState] = useState<CricketMatchStateDto | null>(null);
+  const [config, setConfig] = useState<CricketSportConfiguration | null>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [statusNotice, setStatusNotice] = useState("");
+  const [retry, setRetry] = useState<Pending>();
+  const [detail, setDetail] = useState<{mode: string; draft: DeliveryDraft}>();
+  const [edit, setEdit] = useState<Edit>();
+  const [reason, setReason] = useState("");
+  const [awardChoices, setAwardChoices] = useState<Record<string, string>>({});
+  const [bowler, setBowler] = useState("");
+  const [striker, setStriker] = useState("");
+  const [nonStriker, setNonStriker] = useState("");
+  const pending = useRef(false);
+  const reloadSequence = useRef(0);
+  const editRef = useRef<HTMLElement | null>(null);
 
-}).catch((e: any) => {
-
-      toast.error(
-        e?.response?.data?.message || "Unable to load cricket scorecard",
-      );
-
-});}, [base, championshipId]);
+  const load = useCallback(async () => {
+    const request = ++reloadSequence.current;
+    try {
+      const response = await api.get<CricketMatchStateDto>(base);
+      if (request === reloadSequence.current) {
+        setState(response.data);
+        setLoadError("");
+      }
+    } catch (failure) {
+      if (request === reloadSequence.current) setLoadError(errorMessage(failure, "Unable to load the saved cricket score."));
+    }
+  }, [base]);
   useEffect(() => {
-    load();
-  }, [load]);
-  const active = state?.innings.find((i) => i.status === "LIVE"),
-    battingPlayers = players.filter((p) => p.teamId === active?.battingTeamId),
-    fieldingPlayers = players.filter(
-      (p) =>
-        p.teamId &&
-        (p.teamId === match.teamA.id || p.teamId === match.teamB.id) &&
-        p.teamId !== active?.battingTeamId,
-    );
+    void load();
+    const client = createMatchSocket(event => {
+      if (event.data?.matchId === match.id) void load();
+    }, connected => { if (connected) void load(); }, championshipId);
+    window.addEventListener("online", load);
+    return () => {
+      window.removeEventListener("online", load);
+      void client.deactivate();
+    };
+  }, [championshipId, load, match.id]);
+  useEffect(() => {
+    if (!canManage) return;
+    let open = true;
+    api.get<CricketSportConfiguration>(`/championships/${championshipId}/sport-configuration/cricket`).then(response => {
+      if (open) setConfig(response.data);
+    }).catch(failure => { if (open) setError(errorMessage(failure, "Unable to load the cricket playing conditions.")); });
+    return () => {open = false;};
+  }, [canManage, championshipId]);
+  const resultRevision = state?.resultRevision;
+  useEffect(() => {
+    setAwardChoices({});
+  }, [resultRevision]);
 
-  const names = useMemo(
-    () => Object.fromEntries(players.map((p) => [p.id, p.fullName])),
-    [players],
-  );
-  const act = async (name: string, request: () => Promise<unknown>) => {
-    setBusy(name);
+  const editedBallId = edit?.ball.id;
+  useEffect(() => {
+    if (editedBallId) editRef.current?.scrollIntoView({block: "nearest"});
+  }, [editedBallId]);
+
+  const name = useMemo(() => {
+    const names = Object.fromEntries(players.map(player => [player.id, player.fullName]));
+    return (id?: string | null) => id ? names[id] || "Player" : "—";
+  }, [players]);
+  const active = state?.innings.find(i => i.status === "LIVE");
+  const current = active || state?.innings.at(-1);
+  const latest = state?.innings.at(-1);
+  const lockedPlayers = (teamId?: string) => (state?.playingSides[teamId || ""] || []).map(id => ({id, fullName: name(id)}));
+  const other = (teamId: string) => teamId === match.teamA.id ? match.teamB.id : match.teamA.id;
+  const batting = lockedPlayers(active?.battingTeamId);
+  const fielding = active ? lockedPlayers(other(active.battingTeamId)) : [];
+  const availableBatters = batting.filter(option => active?.availableBatterIds.includes(option.id));
+  const lineup = {
+    strikerPlayerId: active?.nextStrikerPlayerId || striker,
+    nonStrikerPlayerId: active?.nextNonStrikerPlayerId || nonStriker,
+    bowlerPlayerId: active?.nextBowlerPlayerId || bowler,
+  };
+  const ready = active && config && lineup.strikerPlayerId && lineup.nonStrikerPlayerId &&
+    lineup.strikerPlayerId !== lineup.nonStrikerPlayerId && active.eligibleBowlerIds.includes(lineup.bowlerPlayerId);
+  const statusCode = (failure: unknown) => (failure as {response?: {status?: number}})?.response?.status;
+
+  const act = async (action: string, request: () => Promise<unknown>, failed?: (failure: unknown) => void) => {
+    if (pending.current) return false;
+    pending.current = true;
+    setBusy(action);
+    setError("");
+    setStatusNotice("");
     try {
       await request();
-      toast.success("Cricket match updated");
       await load();
-    } catch (e: any) {
-      toast.error(
-        e?.response?.data?.message ||
-          e?.response?.data ||
-          "Cricket action failed",
-      );
+      return true;
+    } catch (failure) {
+      setError(errorMessage(failure, "The score could not be saved. Please try again."));
+      failed?.(failure);
+      return false;
     } finally {
+      pending.current = false;
       setBusy("");
     }
   };
-  const lockXi = (teamId: string) =>
-    act(`xi-${teamId}`, () =>
-      api.put(`${base}/playing-xi/${teamId}`, {
-        playerIds: xi[teamId] || [],
-        captainId: captain[teamId],
-        wicketkeeperId: keepers[teamId]?.[0],
-        wicketkeeperIds: keepers[teamId] || [],
-      }),
-    );
-  const submitBall = async () => {
-    if (!active) return;
-    await act("ball", () =>
-      api.post(`${base}/innings/${active.id}/deliveries`, {
-        ...ball,
-        idempotencyKey: crypto.randomUUID(),
-        wicketPlayerId: ball.wicket ? ball.strikerPlayerId : null,
-        dismissalType: ball.wicket ? ball.dismissalType || "BOWLED" : null,
-      }),
-    );
-    setBall((current) => ({
-      ...current,
-      batterRuns: 0,
-      wides: 0,
-      noBalls: 0,
-      byes: 0,
-      legByes: 0,
-      penaltyRuns: 0,
-      wicket: false,
-      dismissalType: "",
+
+  const saveBall = async (request: Pending) => {
+    const {inningsId, ...payload} = request;
+    const saved = await act("ball", () => api.post(`${base}/innings/${inningsId}/deliveries`, payload), failure => {
+      const status = statusCode(failure);
+      if (!status || status >= 500) setRetry(request);
+      else setRetry(undefined);
+      if (status === 409) void load();
+    });
+    if (saved) {
+      setRetry(undefined);
+      setDetail(undefined);
+      setBowler("");
+      setStriker("");
+      setNonStriker("");
+      setStatusNotice("Delivery saved");
+    }
+  };
+  const submitBall = (draft: DeliveryDraft) => {
+    if (!active || !ready || pending.current || retry) return;
+    void saveBall({inningsId: active.id, expectedInningsVersion: active.version,
+      idempotencyKey: crypto.randomUUID(), ball: ballPayload(draft)});
+  };
+  const beginDetail = (mode: string) => {
+    if (!config) return;
+    setDetail({mode, draft: {...emptyBall, ...lineup, wides: mode === "Wide" ? config.wideBallRuns : 0,
+      noBalls: mode === "No Ball" ? 1 : 0, byes: mode === "Bye" ? 1 : 0, legByes: mode === "Leg Bye" ? 1 : 0,
+      wicket: mode === "Wicket", dismissalType: mode === "Wicket" && !active?.freeHit ? "BOWLED" : "",
+      wicketPlayerId: mode === "Wicket" ? lineup.strikerPlayerId : ""}});
+  };
+  const undo = () => {
+    const last = latest?.deliveries.at(-1);
+    if (!latest || !last || !window.confirm(`Undo delivery #${last.sequence}?`)) return;
+    void act("undo", () => api.delete(`${base}/innings/${latest.id}/deliveries/${last.id}`, {
+      data: {expectedInningsVersion: latest.version, reason: "Undo last ball"},
     }));
   };
-  const correctLast = () => {
-    if (!active) return;
-    const last = active.deliveries.at(-1);
-    if (!last) return;
-    const reason = prompt("Reason for reversing the latest delivery?");
-    if (!reason) return;
-    act("correct", () =>
-      api.delete(`${base}/innings/${active.id}/deliveries/${last.id}`, {
-        data: { expectedInningsVersion: active.version, reason },
-      }),
-    );
-  };
   const overrideTarget = () => {
-    if (!active?.target || !config?.administrativeTargetOverrideAllowed) return;
-    const targetRuns = Number(
-      prompt("New target (runs)?", String(active.target)),
-    );
+    const targetRuns = Number(window.prompt("New target (runs)", String(active?.target ?? "")));
     if (!Number.isInteger(targetRuns) || targetRuns < 1) return;
-    const reason = prompt("Reason for overriding the target?");
-    if (!reason) return;
-    act("target", () => api.put(`${base}/target`, { targetRuns, reason }));
+    const reason = window.prompt("Reason for overriding the target")?.trim();
+    if (reason) void act("target", () => api.put(`${base}/target`, {targetRuns, reason}));
   };
-  return (
-    <div className="space-y-4">
-      {!state && canManage && config && (
-        <section className="card-elev rounded-2xl p-5">
-          <div className="label-cap">Pre-match</div>
-          <h3 className="h-heading mt-1 text-xl">Lock playing sides</h3>
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            {[match.teamA, match.teamB].map((team) => {
-              const roster = players.filter((p) => p.teamId === team.id),
-                selected = xi[team.id] || [];
-              return (
-                <div
-                  key={team.id}
-                  className="rounded-xl border border-white/10 p-4"
-                >
-                  <div className="h-heading">
-                    {team.name} · {selected.length}/{config.playersPerSide}
-                  </div>
-                  <div className="mt-3 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-                    {roster.map((p) => (
-                      <button
-                        type="button"
-                        key={p.id}
-                        className={`chip ${selected.includes(p.id) ? "chip-primary" : ""}`}
-                        onClick={() =>
-                          setXi({
-                            ...xi,
-                            [team.id]: selected.includes(p.id)
-                              ? selected.filter((x) => x !== p.id)
-                              : selected.length < config.playersPerSide
-                                ? [...selected, p.id]
-                                : selected,
-                          })
-                        }
-                      >
-                        {p.fullName}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <Select
-                      label="Captain"
-                      value={captain[team.id] || ""}
-                      options={roster.filter((p) => selected.includes(p.id))}
-                      onChange={(v) => setCaptain({ ...captain, [team.id]: v })}
-                    />
-                    <div>
-                      <div className="label-cap mb-2">
-                        Wicketkeeper
-                        {config.requiredWicketkeepers === 1 ? "" : "s"} ·{" "}
-                        {(keepers[team.id] || []).length}/
-                        {config.requiredWicketkeepers}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {roster
-                          .filter((p) => selected.includes(p.id))
-                          .map((p) => {
-                            const chosen = (keepers[team.id] || []).includes(
-                              p.id,
-                            );
-                            return (
-                              <button
-                                type="button"
-                                key={p.id}
-                                className={`chip ${chosen ? "chip-primary" : ""}`}
-                                onClick={() => {
-                                  const current = keepers[team.id] || [];
-                                  setKeepers({
-                                    ...keepers,
-                                    [team.id]: chosen
-                                      ? current.filter((id) => id !== p.id)
-                                      : current.length <
-                                          config.requiredWicketkeepers
-                                        ? [...current, p.id]
-                                        : current,
-                                  });
-                                }}
-                              >
-                                {p.fullName}
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    className="btn btn-ghost mt-3"
-                    disabled={
-                      Boolean(busy) ||
-                      selected.length !== config.playersPerSide ||
-                      !captain[team.id] ||
-                      (keepers[team.id] || []).length !==
-                        config.requiredWicketkeepers
-                    }
-                    onClick={() => lockXi(team.id)}
-                  >
-                    {busy === `xi-${team.id}` ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Check size={14} />
-                    )}
-                    Lock XI
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-5 flex flex-wrap items-end gap-3">
-            <Select
-              label="Toss winner"
-              value={tossWinner}
-              options={
-                [match.teamA, match.teamB].map((t) => ({
-                  id: t.id,
-                  fullName: t.name,
-                })) as PlayerDto[]
-              }
-              onChange={setTossWinner}
-            />
-            <label>
-              <span className="label-cap mb-2 block">Decision</span>
-              <select
-                className="input"
-                value={decision}
-                onChange={(e) => setDecision(e.target.value as "BAT" | "BOWL")}
-              >
-                <option value="BAT">Bat</option>
-                <option value="BOWL">Bowl</option>
-              </select>
-            </label>
-            <button
-              className="btn btn-primary"
-              disabled={Boolean(busy)}
-              onClick={() =>
-                act("toss", () =>
-                  api.post(`${base}/toss`, {
-                    winnerTeamId: tossWinner,
-                    decision,
-                  }),
-                )
-              }
-            >
-              Record toss
-            </button>
-            {!config.tossRequired && (
-              <>
-                <Select
-                  label="Batting first"
-                  value={batting}
-                  options={[match.teamA, match.teamB].map((team) => ({
-                    id: team.id,
-                    fullName: team.name,
-                  }))}
-                  onChange={setBatting}
-                />
-                <button
-                  className="btn btn-ghost"
-                  disabled={Boolean(busy)}
-                  onClick={() =>
-                    act("innings", () =>
-                      api.post(`${base}/innings`, { battingTeamId: batting }),
-                    )
-                  }
-                >
-                  Start without toss
-                </button>
-              </>
-            )}
-          </div>
-        </section>
-      )}
-      {state && (
-        <>
-          <section className="card-elev rounded-2xl p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="label-cap">Live scorecard</div>
-                <h3 className="h-heading mt-1 text-2xl">
-                  {state.resultText ||
-                    `${match.teamA.shortCode} vs ${match.teamB.shortCode}`}
-                </h3>
-              </div>
-              <span className="chip">
-                {state.tossWinnerTeamId && state.tossDecision
-                  ? `Toss · ${state.tossWinnerTeamId === match.teamA.id ? match.teamA.shortCode : match.teamB.shortCode} ${state.tossDecision.toLowerCase()}`
-                  : "Toss not required"}
-              </span>
-              {canManage &&
-                active?.target &&
-                config?.administrativeTargetOverrideAllowed && (
-                  <button
-                    className="btn btn-ghost"
-                    disabled={Boolean(busy)}
-                    onClick={overrideTarget}
-                  >
-                    Override target
-                  </button>
-                )}
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {state.innings.map((i) => (
-                <div
-                  key={i.id}
-                  className="rounded-xl border border-white/10 p-4"
-                >
-                  <div className="label-cap">
-                    Innings {i.inningsNumber} ·{" "}
-                    {i.battingTeamId === match.teamA.id
-                      ? match.teamA.shortCode
-                      : match.teamB.shortCode}
-                  </div>
-                  <div className="stat-num mt-2 text-3xl">
-                    {i.runs}/{i.wickets}{" "}
-                    <span className="text-base text-white/40">({i.overs})</span>
-                  </div>
-                  {i.target && (
-                    <div className="mt-1 text-xs text-white/50">
-                      Target {i.target}
-                      {i.requiredRunRate != null
-                        ? ` · RRR ${i.requiredRunRate.toFixed(2)}`
-                        : ""}
-                    </div>
-                  )}
-                  <div className="mt-3 text-xs text-white/40">
-                    {i.batters
-                      .map(
-                        (b) =>
-                          `${names[b.playerId] || "Batter"} ${b.runs} (${b.balls})`,
-                      )
-                      .join(" · ") || "No deliveries"}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-          {canManage && !active && match.status !== "COMPLETED" && (
-            <section className="card-elev rounded-xl p-5">
-              <div className="flex flex-wrap items-end gap-3">
-                <Select
-                  label="Batting team"
-                  value={batting}
-                  options={
-                    [match.teamA, match.teamB].map((t) => ({
-                      id: t.id,
-                      fullName: t.name,
-                    })) as PlayerDto[]
-                  }
-                  onChange={setBatting}
-                />
-                <button
-                  className="btn btn-primary"
-                  disabled={Boolean(busy)}
-                  onClick={() =>
-                    act("innings", () =>
-                      api.post(`${base}/innings`, { battingTeamId: batting }),
-                    )
-                  }
-                >
-                  Start next innings
-                </button>
-              </div>
-            </section>
-          )}
-          {canManage && active && (
-            <section className="card-elev rounded-xl p-5">
-              <div className="label-cap">Delivery entry</div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <Select
-                  label="Striker"
-                  value={ball.strikerPlayerId}
-                  options={battingPlayers}
-                  onChange={(v) => setBall({ ...ball, strikerPlayerId: v })}
-                />
-                <Select
-                  label="Non-striker"
-                  value={ball.nonStrikerPlayerId}
-                  options={battingPlayers}
-                  onChange={(v) => setBall({ ...ball, nonStrikerPlayerId: v })}
-                />
-                <Select
-                  label="Bowler"
-                  value={ball.bowlerPlayerId}
-                  options={fieldingPlayers}
-                  onChange={(v) => setBall({ ...ball, bowlerPlayerId: v })}
-                />
-                {(
-                  [
-                    "batterRuns",
-                    "wides",
-                    "noBalls",
-                    "byes",
-                    "legByes",
-                    "penaltyRuns",
-                  ] as const
-                ).map((key) => (
-                  <label key={key}>
-                    <span className="label-cap mb-2 block">
-                      {key.replace(/([A-Z])/g, " $1")}
-                    </span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={key === "batterRuns" ? 6 : undefined}
-                      value={ball[key]}
-                      onChange={(e) =>
-                        setBall({ ...ball, [key]: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-              <label className="mt-3 flex items-center gap-2 text-sm text-white/60">
-                <input
-                  type="checkbox"
-                  checked={ball.wicket}
-                  onChange={(e) =>
-                    setBall({ ...ball, wicket: e.target.checked })
-                  }
-                />
-                Wicket
-              </label>
-              {ball.wicket && (
-                <label className="mt-3 block">
-                  <span className="label-cap mb-2 block">Dismissal type</span>
-                  <select
-                    className="input max-w-xs"
-                    value={ball.dismissalType}
-                    onChange={(e) =>
-                      setBall({ ...ball, dismissalType: e.target.value })
-                    }
-                  >
-                    <option value="BOWLED">Bowled</option>
-                    <option value="CAUGHT">Caught</option>
-                    <option value="LBW">LBW</option>
-                    <option value="RUN_OUT">Run out</option>
-                    <option value="STUMPED">Stumped</option>
-                  </select>
-                </label>
-              )}
-              <div className="mt-4 flex gap-2">
-                <button
-                  className="btn btn-primary"
-                  disabled={
-                    Boolean(busy) ||
-                    !ball.strikerPlayerId ||
-                    !ball.nonStrikerPlayerId ||
-                    !ball.bowlerPlayerId
-                  }
-                  onClick={submitBall}
-                >
-                  {busy === "ball" ? (
-                    <Loader2 className="animate-spin" size={14} />
-                  ) : (
-                    <Check size={14} />
-                  )}
-                  Submit delivery
-                </button>
-                {active.deliveries.length > 0 && (
-                  <button
-                    className="btn btn-ghost"
-                    disabled={Boolean(busy)}
-                    onClick={correctLast}
-                  >
-                    <RotateCcw size={14} />
-                    Reverse latest
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
+  const endMatch = (outcome: string, winnerTeamId?: string) => {
+    const reason = window.prompt("Reason for ending the match")?.trim();
+    if (reason && window.confirm("End play and save this result for review?")) void act("end", () =>
+      api.post(`${base}/administrative-result`, {outcome, winnerTeamId, reason}));
+  };
+  const openingEdit = (innings: CricketInningsDto, ball: CricketDeliveryDto) => {
+    if (busy || retry) return;
+    setError("");
+    setReason("");
+    setEdit({innings, ball, draft: forCorrection(ball), later: {}});
+  };
+  const submitEdit = async () => {
+    if (!edit || !reason.trim()) return;
+    const saved = await act("correct", () =>
+      api.put(`${base}/innings/${edit.innings.id}/deliveries/${edit.ball.id}`, {
+        expectedInningsVersion: edit.innings.version, reason: reason.trim(), ball: ballPayload(edit.draft),
+        laterDeliveries: Object.fromEntries(Object.entries(edit.later)
+          .filter(([sequence]) => !edit.discard || Number(sequence) < edit.discard)
+          .map(([sequence, draft]) => [sequence, ballPayload(draft)])),
+        discardFromSequence: edit.discard,
+        trimChaseAfterFinish: edit.trimChase || false,
+        restartLaterInnings: edit.restartLater || false,
+      }));
+    if (saved) {
+      setEdit(undefined);
+      setStatusNotice("Correction saved");
+    }
+  };
+  const confirmResult = () => {
+    if (!state || !window.confirm("Confirm this result and its awards for the tournament standings?")) return;
+    void act("confirm", () => api.post(`${base}/confirmation`, {expectedResultRevision:state.resultRevision, awards: awardChoices}));
+  };
+  const inningsEnds = (innings: CricketInningsDto, draft: DeliveryDraft) => Boolean(config &&
+    ((innings.target != null && innings.runs + totalRuns(draft, config) >= innings.target) ||
+      (innings.ballsRemaining === 1 && !draft.wides && !draft.noBalls) ||
+      (draft.wicket && innings.wickets + 1 >= (innings.inningsNumber > 2 ? Math.min(2,config.playersPerSide - 1) : config.playersPerSide - 1))));
+  const disabled = !ready || Boolean(busy || retry);
+  const latestCanUndo = latest && latest.deliveries.length > 0;
+  const issueNumber = Number(/^Delivery #(\d+):/u.exec(error)?.[1]);
+  const conflictBall = edit && issueNumber > edit.ball.sequence ? edit.innings.deliveries.find(ball => ball.sequence === issueNumber) : undefined;
 
-function Select({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: { id: string; fullName: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label>
-      <span className="label-cap mb-2 block">{label}</span>
-      <select
-        className="input min-w-48"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">Select…</option>
-        {options.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.fullName}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+
+  return <div className="min-w-0 space-y-4 text-[color:var(--text-main)]">
+    <CricketBanner match={match} state={state} current={current}/>
+    {!state && !error && !loadError && <p className="p-2 text-sm text-slate-700 dark:text-blue-100" role="status">Loading scorecard…</p>}
+    {(error || loadError) && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-rose-500/70 bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-100 p-3 text-sm" role="alert">
+      {error || loadError}
+      {retry ? <button className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => void saveBall(retry)}>Retry same delivery</button>
+        : <button className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => {setError(""); void load();}}>Reload score</button>}
+    </div>}
+    <span className="sr-only" role="status">{busy ? "Saving cricket update" : statusNotice}</span>
+    {canManage && state && config && !active && state.status !== "COMPLETED" && !state.resultPending &&
+      <CricketSetup key={latest?.id || "first"} state={state} match={match} config={config} players={players} busy={Boolean(busy)}
+        saveXi={(teamId,playerIds,captainId,wicketkeeperIds) => act("xi", () => api.put(`${base}/playing-xi/${teamId}`, {playerIds,captainId,wicketkeeperIds}))}
+        saveToss={(winnerTeamId,decision) => act("toss", () => api.post(`${base}/toss`, {winnerTeamId,decision}))}
+        start={(battingTeamId,openers) => act("innings", () => api.post(`${base}/innings`, {battingTeamId,...openers}))}/>}
+    <div className={`grid min-w-0 gap-3 ${canManage && active ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(15rem,1fr)]" : ""}`}>
+      {canManage && active && config && <section aria-label="Scoring controls" className={`${scoringPanel} space-y-3 p-3 sm:p-4`}>
+        {(!active.nextStrikerPlayerId || !active.nextNonStrikerPlayerId || !active.nextBowlerPlayerId) &&
+          <div className="grid gap-2 rounded-lg border border-blue-500/40 bg-blue-50 dark:bg-[#10234a] p-3 sm:grid-cols-2">
+            {!active.nextStrikerPlayerId && <CricketSelect label="Select striker" value={striker} options={availableBatters.filter(p => p.id !== lineup.nonStrikerPlayerId)} onChange={setStriker}/>}
+            {!active.nextNonStrikerPlayerId && <CricketSelect label="Select non-striker" value={nonStriker} options={availableBatters.filter(p => p.id !== lineup.strikerPlayerId)} onChange={setNonStriker}/>}
+            {!active.nextBowlerPlayerId && <CricketSelect label={active.legalBalls ? "Select next bowler" : "Select opening bowler"}
+              value={bowler} options={fielding.filter(p => active.eligibleBowlerIds.includes(p.id))} onChange={setBowler}/>}
+          </div>}
+        {active.freeHit && <p className="text-sm font-bold text-amber-800 dark:text-amber-200">Free hit</p>}
+        <div className="rounded-lg border border-blue-500/30 bg-blue-50 dark:bg-[#102746] p-3">
+          <h3 className="mb-2 font-bold">Normal runs</h3>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {[0,1,2,3,4,6].map(runs => <button type="button" key={runs} className={`${BLUE} text-2xl`}
+              aria-label={runs === 0 ? "0 runs, dot ball" : runs >= 4 ? `${runs} runs, boundary` : `${runs} runs`}
+              disabled={disabled} onClick={event => {
+                if (event.detail > 1) return;
+                submitBall({...emptyBall,...lineup,batterRuns:runs,boundary:runs === 4 ? "FOUR" : runs === 6 ? "SIX" : "",
+                  completedRuns:runs >= 4 ? 0 : runs});
+              }}>{runs}</button>)}
+          </div>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+          <div className="rounded-lg border border-violet-500/35 bg-violet-50 dark:bg-[#211d42] p-3">
+            <h3 className="mb-2 font-bold">Extras</h3>
+            <div className="grid grid-cols-2 gap-2 2xl:grid-cols-4">
+              {["Wide","No Ball","Bye","Leg Bye"].map(action => <button key={action} type="button" className={`${PURPLE} text-sm`}
+                disabled={disabled} onClick={() => beginDetail(action)}>{action}
+                {action === "Wide" ? ` (${config.wideBallRuns})` : action === "No Ball" ? ` (${config.noBallRuns})` : ""}</button>)}
+            </div>
+          </div>
+          <button type="button" className={RED} disabled={disabled} onClick={() => beginDetail("Wicket")}>Wicket</button>
+        </div>
+        {detail && <section className="space-y-3 rounded-lg border border-blue-500/40 bg-blue-50 dark:bg-[#10234a] p-3">
+          <h3 className="font-bold">{detail.mode}</h3>
+          <CricketDeliveryForm mode={detail.mode} draft={detail.draft} change={draft => setDetail({...detail,draft})}
+            rules={config} batters={batting} fielders={fielding} incoming={availableBatters} freeHit={active.freeHit} inningsEnds={inningsEnds(active, detail.draft)}/>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-primary" disabled={disabled} onClick={() => submitBall({...detail.draft,...lineup})}>Save delivery</button>
+            <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={() => setDetail(undefined)}>Cancel</button>
+          </div>
+        </section>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-ghost min-h-11" disabled={disabled} onClick={() => beginDetail("Other")}>Other</button>
+          <button type="button" className="btn btn-ghost min-h-11" disabled={Boolean(busy || retry) || !latestCanUndo} onClick={undo}><RotateCcw size={15}/> Undo Last Ball</button>
+        </div>
+      </section>}
+      {current && <CricketCurrent innings={current} name={name}/>}
+    </div>
+    {canManage && !active && latestCanUndo && <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={undo}><RotateCcw size={15}/> Undo Last Ball</button>}
+    {canManage && config && state && state.status !== "COMPLETED" && !state.resultPending && <div className="flex flex-wrap gap-2">
+      {active?.target && config.administrativeTargetOverrideAllowed && <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={overrideTarget}>Override target</button>}
+      {config.administrativeResultOverrideAllowed && config.abandonmentPolicy === "ADMINISTRATIVE_NO_RESULT" &&
+        <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={() => endMatch("NO_RESULT")}>End match as no result</button>}
+      {config.administrativeResultOverrideAllowed && state.resultText?.includes("administrative decision required") &&
+        <>{[match.teamA,match.teamB].map(team => <button key={team.id} className="btn btn-ghost" disabled={Boolean(busy || retry)}
+          onClick={() => endMatch("TEAM_WIN",team.id)}>Award win to {team.shortCode}</button>)}
+        {match.stageType === "LEAGUE" && <button className="btn btn-ghost" onClick={() => endMatch("TIE")}>Record tie</button>}</>}
+    </div>}
+    {state && (state.status === "COMPLETED" || canManage && state.resultPending) && (state.awards.length > 0 || state.resultPending) &&
+      <section aria-label="Match awards" className={`${scoringPanel} space-y-3 p-4`}>
+        {state.awards.length > 0 && <><h3 className="font-bold">{state.resultPending ? "Suggested awards" : "Match awards"}</h3>
+          {state.resultPending && <p className="text-xs text-slate-700 dark:text-blue-100">Batting ranks by runs then fewer balls. Bowling ranks by wickets then fewer runs conceded. Player of the Match uses runs plus 20 per wicket. Player IDs break remaining ties.</p>}
+          <div className="grid gap-3 md:grid-cols-3">{state.awards.map(award => <div key={award.category} className="space-y-1">
+            <p className="text-sm font-semibold">{awardLabels[award.category]}</p>
+            <p className="text-sm">{name(award.playerId)} · {award.runs} ({award.balls}), {award.wickets}/{award.runsConceded} bowling · {award.legalBalls} balls</p>
+            {state.resultPending && <CricketSelect label={`Override ${awardLabels[award.category]}`} emptyLabel="Use suggestion" value={awardChoices[award.category] || ""}
+              options={[...lockedPlayers(match.teamA.id), ...lockedPlayers(match.teamB.id)]}
+              onChange={id => setAwardChoices(previous => {
+                const choices = {...previous};
+                if (id) choices[award.category] = id;
+                else delete choices[award.category];
+                return choices;
+              })}/>}
+          </div>)}</div>
+        </>}
+        {canManage && state.resultPending && <button className="btn btn-primary" disabled={Boolean(busy || retry)} onClick={confirmResult}>Confirm result</button>}
+      </section>}
+    {edit && config && <section ref={editRef} className={`${scoringPanel} space-y-4 p-4`}>
+      <h3 className="font-bold">Correct delivery #{edit.ball.sequence} · Innings {edit.innings.inningsNumber}</h3>
+      <CricketDeliveryForm mode="Correct delivery" draft={edit.draft} change={draft => setEdit({...edit,draft})} rules={config}
+        batters={lockedPlayers(edit.innings.battingTeamId)} fielders={lockedPlayers(other(edit.innings.battingTeamId))}
+        incoming={lockedPlayers(edit.innings.battingTeamId)} freeHit={false} inningsEnds={false} editPlayers/>
+      {error && <p role="alert" className="rounded bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-100 p-2 text-sm">{error}</p>}
+      {error.startsWith("The updated target ends innings") && !edit.trimChase && <button className="btn btn-ghost" onClick={() => {
+        if (window.confirm("Remove deliveries made after the revised chase was won?")) setEdit({...edit,trimChase:true});
+      }}>Remove deliveries after revised target was reached</button>}
+      {error.startsWith("Replay later innings") && !edit.restartLater && <button className="btn btn-ghost" onClick={() => {
+        if (window.confirm("Reopen play from this innings and remove subsequent innings from the current scorecard?")) setEdit({...edit,restartLater:true});
+      }}>Replay later innings</button>}
+      {edit.restartLater && <p className="text-sm text-amber-800 dark:text-amber-200">Later innings will be removed from the scorecard and can be scored again.</p>}
+      {edit.trimChase && <p className="text-sm text-amber-800 dark:text-amber-200">Deliveries after the corrected chase ends will be removed from the score.</p>}
+      {conflictBall && edit.discard === undefined && <div className="space-y-3 rounded-lg border border-purple-400/40 p-3">
+        <p className="text-sm">Update player or delivery selections for #{conflictBall.sequence}, or replay the suffix from this ball.</p>
+        <button className="btn btn-ghost" onClick={() => setEdit({...edit,later:{...edit.later,[conflictBall.sequence]:forCorrection(conflictBall)}})}>Edit delivery #{conflictBall.sequence}</button>
+        <button className="btn btn-ghost" onClick={() => {
+          if (window.confirm(`Remove delivery #${conflictBall.sequence} and the rest of this innings from the score? You can score them again from that point.`))
+            setEdit({...edit,discard:conflictBall.sequence});
+        }}>Replay from #{conflictBall.sequence}</button>
+      </div>}
+      {Object.entries(edit.later).filter(([sequence]) => !edit.discard || Number(sequence) < edit.discard).map(([sequence,draft]) =>
+        <div key={sequence} className="space-y-2 border-t border-slate-300 dark:border-slate-600 pt-3">
+          <h4 className="font-semibold">Resolve delivery #{sequence}</h4>
+          <CricketDeliveryForm mode="Correct delivery" draft={draft} change={next => setEdit({...edit,later:{...edit.later,[sequence]:next}})} rules={config}
+            batters={lockedPlayers(edit.innings.battingTeamId)} fielders={lockedPlayers(other(edit.innings.battingTeamId))}
+            incoming={lockedPlayers(edit.innings.battingTeamId)} freeHit={false} inningsEnds={false} editPlayers/>
+        </div>)}
+      {edit.discard && <p className="text-sm text-amber-800 dark:text-amber-200">Delivery #{edit.discard} and later will be removed from this innings.</p>}
+      <label className="block text-sm">Correction reason<input className="input mt-1 w-full" maxLength={500} value={reason} onChange={e => setReason(e.target.value)}/></label>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn btn-primary" disabled={Boolean(busy || retry) || !reason.trim()} onClick={() => void submitEdit()}>Save correction</button>
+        <button className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => setEdit(undefined)}>Cancel</button>
+      </div>
+    </section>}
+    {state && Boolean(state.innings.length) && (compact
+      ? <Link className="btn btn-ghost" href={`/matches?match=${match.id}`}>Full scorecard and ball-by-ball history</Link>
+      : <CricketScorecards innings={state.innings} name={name} teamName={id => id === match.teamA.id ? match.teamA.name : match.teamB.name}
+        correct={canManage ? openingEdit : undefined}/>)}
+  </div>;
 }
