@@ -15,6 +15,11 @@ public class CricketDelivery {
  @Column(name="leg_byes",nullable=false) private Integer legByes; @Column(name="penalty_runs",nullable=false) private Integer penaltyRuns;
  @Column(nullable=false) private Boolean wicket; @Column(name="dismissal_type",length=32) private String dismissalType;
  @Column(name="legal_ball",nullable=false) private Boolean legalBall; @Column(name="total_runs",nullable=false) private Integer totalRuns;
+ @Column(name="fielder_player_id") private UUID fielderPlayerId;
+ @Column(name="incoming_player_id") private UUID incomingPlayerId;
+ @Column(name="completed_runs") private Integer completedRuns;
+ @Column(length=4) private String boundary;
+ @Column(name="crossed_on_dismissal",nullable=false) private boolean crossedOnDismissal;
  @Column(name="occurred_at",nullable=false) private Instant occurredAt;
  @Column(nullable=false) @Builder.Default private Boolean voided=false;
  @Column(name="correction_reason",length=500) private String correctionReason;

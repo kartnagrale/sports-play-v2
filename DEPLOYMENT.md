@@ -48,6 +48,10 @@ psql "$DATABASE_URL" -f docs/sql/sports-play-complete-schema.sql
 
 For an existing database, review and apply the dated scripts under `docs/sql/` in chronological order. The application runs Hibernate in `validate` mode and will not create or migrate tables.
 
+Apply [the auction turns migration](docs/sql/2026-12-10-auction-turns.sql) before starting a backend build with turn based bidding against an existing database. Deploy the backend and frontend together so the dashboard can use the new turn and draw fields.
+
+Apply [the cricket scoring migration](docs/sql/2026-12-13-cricket-scoring.sql) before deploying the updated scorer to an existing database. Deploy the backend and frontend together for the delivery version checks and result confirmation.
+
 ## Image builds
 
 ```bash

@@ -97,6 +97,9 @@ public class Match {
 
     private String venue;
 
+    @Column(name = "cricket_overs")
+    private Integer cricketOvers;
+
     @Column(name = "team_a_points", nullable = false)
     @Builder.Default
     private Integer teamAPoints = 0;

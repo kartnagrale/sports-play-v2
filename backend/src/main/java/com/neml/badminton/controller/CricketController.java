@@ -14,6 +14,10 @@ public class CricketController {
  public MatchStateDto delivery(@PathVariable UUID championshipId,@PathVariable UUID matchId,@PathVariable UUID inningsId,@Valid @RequestBody DeliveryRequest r,@AuthenticationPrincipal User actor){return service.delivery(championshipId,matchId,inningsId,r,actor);}
  @DeleteMapping("/innings/{inningsId}/deliveries/{deliveryId}") @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
  public MatchStateDto correct(@PathVariable UUID championshipId,@PathVariable UUID matchId,@PathVariable UUID inningsId,@PathVariable UUID deliveryId,@Valid @RequestBody DeliveryCorrectionRequest r,@AuthenticationPrincipal User actor){return service.correctDelivery(championshipId,matchId,inningsId,deliveryId,r,actor);}
+ @PutMapping("/innings/{inningsId}/deliveries/{deliveryId}") @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
+ public MatchStateDto replace(@PathVariable UUID championshipId,@PathVariable UUID matchId,@PathVariable UUID inningsId,@PathVariable UUID deliveryId,@Valid @RequestBody ReplaceDeliveryRequest r,@AuthenticationPrincipal User actor){return service.replaceDelivery(championshipId,matchId,inningsId,deliveryId,r,actor);}
+ @PostMapping("/confirmation") @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
+ public MatchStateDto confirm(@PathVariable UUID championshipId,@PathVariable UUID matchId,@Valid @RequestBody ConfirmResultRequest r,@AuthenticationPrincipal User actor){return service.confirmResult(championshipId,matchId,r,actor);}
  @PutMapping("/target") @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
  public MatchStateDto target(@PathVariable UUID championshipId,@PathVariable UUID matchId,@Valid@RequestBody TargetOverrideRequest r,@AuthenticationPrincipal User actor){return service.overrideTarget(championshipId,matchId,r,actor);}
  @GetMapping @PreAuthorize("@championshipSecurity.canView(#championshipId,authentication)")

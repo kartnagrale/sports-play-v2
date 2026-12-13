@@ -122,6 +122,7 @@ CREATE TABLE play_neml.auction_configurations (
 CREATE TABLE play_neml.auction_state (
     timer_seconds integer,
     bid_deadline timestamp(6) with time zone,
+    last_turn_team_id uuid,
     version bigint,
     auction_id uuid NOT NULL,
     championship_id uuid NOT NULL,
@@ -459,7 +460,12 @@ CREATE TABLE play_neml.cricket_deliveries (
     wicket_player_id uuid,
     dismissal_type character varying(32),
     idempotency_key character varying(100) NOT NULL,
-    correction_reason character varying(500)
+    correction_reason character varying(500),
+    fielder_player_id uuid,
+    incoming_player_id uuid,
+    completed_runs integer,
+    boundary character varying(4),
+    crossed_on_dismissal boolean DEFAULT false NOT NULL
 );
 
 
@@ -480,6 +486,11 @@ CREATE TABLE play_neml.cricket_innings (
     id uuid NOT NULL,
     match_id uuid NOT NULL,
     status character varying(16) NOT NULL,
+    opening_striker_id uuid,
+    opening_non_striker_id uuid,
+    opening_bowler_id uuid,
+    score_updated_at timestamp(6) with time zone,
+    target_override integer,
     CONSTRAINT cricket_innings_status_check CHECK (((status)::text = ANY ((ARRAY['NOT_STARTED'::character varying, 'LIVE'::character varying, 'COMPLETED'::character varying])::text[])))
 );
 
@@ -498,7 +509,11 @@ CREATE TABLE play_neml.cricket_match_states (
     id uuid NOT NULL,
     match_id uuid NOT NULL,
     toss_winner_team_id uuid,
-    result_text character varying(255)
+    result_text character varying(255),
+    outcome_type character varying(16),
+    best_batter_id uuid,
+    best_bowler_id uuid,
+    player_of_match_id uuid
 );
 
 
@@ -594,6 +609,7 @@ CREATE TABLE play_neml.matches (
     stage_type character varying(24) NOT NULL,
     fixture_key character varying(180) NOT NULL,
     score_data text,
+    cricket_overs integer,
     status character varying(255) NOT NULL,
     venue character varying(255),
     CONSTRAINT matches_stage_type_check CHECK (((stage_type)::text = ANY ((ARRAY['LEAGUE'::character varying, 'SEMI_FINAL'::character varying, 'THIRD_PLACE'::character varying, 'FINAL'::character varying])::text[]))),

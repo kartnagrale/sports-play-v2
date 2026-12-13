@@ -50,14 +50,20 @@ public class Dtos {
                                   List<TeamDto> teams, Integer remainingPlayers,
                                   java.time.Instant bidDeadline, Integer timerSeconds,
                                   BigDecimal bidIncrement, Integer maxSquadSize,
-                                  Integer minMale, Integer minFemale) {}
+                                  Integer minMale, Integer minFemale, Long revision,
+                                  UUID turnTeamId, BigDecimal minimumBid, BigDecimal maximumBid,
+                                  BigDecimal turnMaximumBid, boolean atMaximumBid,
+                                  List<UUID> maximumBidTeamIds, List<BidDto> currentTeamBids,
+                                  java.util.Map<UUID, BigDecimal> teamBidLimits) {}
 
     public record PlaceBidRequest(@NotNull UUID playerId, @NotNull UUID teamId,
-                                  @NotNull @DecimalMin(value = "0.01") BigDecimal amount) {}
+                                  @NotNull @DecimalMin(value = "0.01") BigDecimal amount, Long revision) {}
 
     public record SellRequest(UUID playerId, UUID teamId, BigDecimal amount) {}
 
     public record NextPlayerRequest(@NotNull UUID playerId) {}
+
+    public record PassBidRequest(@NotNull UUID playerId, @NotNull UUID teamId, @NotNull Long revision) {}
 
     public record SetStatusRequest(@NotNull AuctionStatus status) {}
 

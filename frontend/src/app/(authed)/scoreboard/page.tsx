@@ -1,11 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, StandingDto } from "@/lib/api";
+import { api, CompetitionConfigurationDto, StandingDto } from "@/lib/api";
+import { useChampionship } from "@/lib/championship";
+import { CricketPointsTable } from "@/components/CricketRoom";
 import { createMatchSocket } from "@/lib/ws";
 import { Trophy, RefreshCw, AlertTriangle } from "lucide-react";
 
 export default function ScoreboardPage() {
+  const active = useChampionship(state => state.active);
+  const cricket = active?.sportType.toLowerCase() === "cricket";
+  const [rules, setRules] = useState<CompetitionConfigurationDto>();
   const [rows, setRows] = useState<StandingDto[]>([]);
   const [penaltiesOn, setPenaltiesOn] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -27,9 +32,20 @@ export default function ScoreboardPage() {
   }, [load, penaltiesOn]);
 
   useEffect(() => {
-    const client = createMatchSocket(() => { load(penaltiesOn); });
+    if (cricket && active) void api.get<CompetitionConfigurationDto>(`/championships/${active.id}/competition/configuration`)
+      .then(response => setRules(response.data)).catch(console.warn);
+  }, [active, cricket]);
+
+  useEffect(() => {
+    if (!active) return;
+    const reload = () => { void load(penaltiesOn); };
+    const client = createMatchSocket(event => {
+      if (event.type !== "CRICKET_SCORE_UPDATED" || event.data?.refreshTournament) reload();
+    }, reload);
     return () => { client.deactivate(); };
-  }, [load, penaltiesOn]);
+  }, [active, load, penaltiesOn]);
+
+  if (cricket) return <div className="p-4 sm:p-8"><CricketPointsTable rows={rows} rules={rules}/></div>;
 
   const anyPenalty = rows.some((r) => r.penalty > 0);
   const noMatches = rows.every((r) => r.played === 0);

@@ -61,13 +61,16 @@ public class MatchService {
                 stages.save(CompetitionStage.builder().championship(championship)
                         .stageType(CompetitionStageType.LEAGUE).stageOrder(1)
                         .status(CompetitionStageStatus.ACTIVE).startedAt(Instant.now()).build()));
+        if (leagueStage.getStatus() == CompetitionStageStatus.FROZEN)
+            conflict("The league schedule is frozen for playoffs");
         Match fixture=matches.save(Match.builder().championship(championship)
                 .competitionStage(leagueStage).stageChampionshipId(cid)
                 .stageType(CompetitionStageType.LEAGUE)
                 .roundNumber(1).legNumber(1).fixtureKey("MANUAL-"+UUID.randomUUID())
                 .teamA(a).teamB(b).scheduledAt(request.scheduledAt()).status(MatchStatus.SCHEDULED)
                 .teamAFormatWins(0).teamBFormatWins(0).teamAPoints(0).teamBPoints(0).resultRevision(0)
-                .matchNumber(matches.maxMatchNumber(cid)+1).venue(request.venue()).scoreData("{}").build());
+                .matchNumber(matches.maxMatchNumber(cid)+1).venue(request.venue())
+                .cricketOvers("CRICKET".equalsIgnoreCase(championship.getSportType()) ? request.cricketOvers() : null).scoreData("{}").build());
         CompetitionConfiguration competitionConfiguration=configurations.findByChampionshipId(cid).orElseThrow(()->notFound("Competition configuration"));
         for(var item:engine.fixtureComponents(competitionConfiguration)) {
             MatchFormat format=formats.save(MatchFormat.builder().championship(championship).match(fixture).formatType(item.formatType())

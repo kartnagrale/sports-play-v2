@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useState} from "react";
 import Link from "next/link";
+import {CricketRoom} from "@/components/CricketRoom";
 import {api,DashboardCapabilitiesDto,MatchDto,StandingDto} from "@/lib/api";
 import {useAuth} from "@/lib/auth";
 import {useChampionship} from "@/lib/championship";
@@ -11,7 +12,7 @@ export default function DashboardPage(){
   const {user}=useAuth();const active=useChampionship(state=>state.active);
   const [data,setData]=useState<DashboardCapabilitiesDto|null>(null);
   const [loading,setLoading]=useState(true);
-  const load=useCallback(async()=>{if(!active)return;setLoading(true);try{
+  const load=useCallback(async()=>{if(!active)return;try{
     const response=await api.get<DashboardCapabilitiesDto>(`/championships/${active.id}/dashboard`);setData(response.data);
   }catch(error){console.warn("dashboard capabilities load failed",error);}finally{setLoading(false);}},[active]);
   useEffect(()=>{load();},[load]);
@@ -23,6 +24,8 @@ export default function DashboardPage(){
       <h1 className="h-heading mt-1 text-4xl font-bold sm:text-5xl">Welcome, {user?.fullName?.split(" ")[0]||"Guest"}</h1>
       <p className="mt-2 text-sm text-white/50">Championship health, lifecycle progress and sport-specific performance.</p></div>
       {data.permittedActions.length>0&&<Link href="/competition" className="btn btn-primary">Competition control <ArrowRight size={14}/></Link>}</div>
+
+    {data.sportCode === "CRICKET" && active && <CricketRoom key={active.id} championshipId={active.id} rows={data.standings} refresh={load}/>}
 
     {data.champion&&<div className="mb-8 rounded-3xl border border-primary/30 bg-primary/[.08] p-7 text-center"><Trophy className="mx-auto text-primary"/><div className="label-cap mt-2">Champion</div><div className="h-heading mt-1 text-3xl text-primary">{data.champion.name}</div><div className="mt-1 text-xs text-white/45">Runner-up · {data.runnerUp?.name}</div></div>}
 

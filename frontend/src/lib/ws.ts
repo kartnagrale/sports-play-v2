@@ -11,19 +11,19 @@ export type AuctionEvent = {
   data: any;
 };
 
-export function createAuctionSocket(onEvent: (evt: AuctionEvent) => void): Client {
+export function createAuctionSocket(onEvent: (evt: AuctionEvent) => void, onConnect?: () => void): Client {
   const { championshipId, auctionId } = activeTenant();
   if (!championshipId || !auctionId) throw new Error("Select a championship before connecting to its auction");
-  return createSocket(`/topic/championship/${championshipId}/auction/${auctionId}`, onEvent);
+  return createSocket(`/topic/championship/${championshipId}/auction/${auctionId}`, onEvent, onConnect);
 }
 
-export function createMatchSocket(onEvent: (evt: AuctionEvent) => void): Client {
+export function createMatchSocket(onEvent: (evt: AuctionEvent) => void, onConnect?: () => void): Client {
   const { championshipId } = activeTenant();
   if (!championshipId) throw new Error("Select a championship before connecting to matches");
-  return createSocket(`/topic/championship/${championshipId}/matches`, onEvent);
+  return createSocket(`/topic/championship/${championshipId}/matches`, onEvent, onConnect);
 }
 
-function createSocket(topic: string, onEvent: (evt: AuctionEvent) => void): Client {
+function createSocket(topic: string, onEvent: (evt: AuctionEvent) => void, onConnect?: () => void): Client {
   const client = new Client({
     webSocketFactory: () => new SockJS(`${WS_BASE}/ws`) as any,
     reconnectDelay: 3000,
@@ -42,6 +42,7 @@ function createSocket(topic: string, onEvent: (evt: AuctionEvent) => void): Clie
         console.warn("bad ws msg", e);
       }
     });
+    onConnect?.();
   };
   client.activate();
   return client;

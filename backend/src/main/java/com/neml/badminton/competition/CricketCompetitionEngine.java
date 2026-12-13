@@ -11,9 +11,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 @Component
 public class CricketCompetitionEngine implements SportCompetitionEngine {
-    private CricketInningsRepository innings;private CricketConfigurationRepository cricketConfigurations;
+    private CricketInningsRepository innings;
+    private CricketConfigurationRepository cricketConfigurations;
+    private CricketMatchStateRepository cricketStates;
     public CricketCompetitionEngine(){}
-    @Autowired public CricketCompetitionEngine(CricketInningsRepository innings,CricketConfigurationRepository cricketConfigurations){this.innings=innings;this.cricketConfigurations=cricketConfigurations;}
+    @Autowired
+    public CricketCompetitionEngine(CricketInningsRepository innings, CricketConfigurationRepository cricketConfigurations,
+                                    CricketMatchStateRepository cricketStates) {
+        this.innings = innings;
+        this.cricketConfigurations = cricketConfigurations;
+        this.cricketStates = cricketStates;
+    }
     @Override public String sportCode(){return "CRICKET";}
     @Override public CompetitionDefaults defaultConfiguration(){return new CompetitionDefaults(
             RoundRobinMode.SINGLE,2,0,"NET_RUN_RATE,MATCHES_WON,NAME",4,1,true,List.of("Main Ground"));}
@@ -37,19 +45,47 @@ public class CricketCompetitionEngine implements SportCompetitionEngine {
     }
     @Override public List<StandingDto> calculateStandings(CompetitionConfiguration c,TournamentSettings ignored,
             List<Team> teams,List<Match> fixtures,Map<UUID,List<UUID>> ignoredPlayers,boolean penalties){
-        Map<UUID,int[]> stats=new HashMap<>(); teams.forEach(t->stats.put(t.getId(),new int[4]));
+        Map<UUID,int[]> stats=new HashMap<>(); teams.forEach(t->stats.put(t.getId(),new int[6]));
         Map<UUID,double[]> rate=new HashMap<>();teams.forEach(t->rate.put(t.getId(),new double[4]));
+        UUID cid = c.getChampionship() == null ? null : c.getChampionship().getId();
+        CricketConfiguration rules = cid == null || cricketConfigurations == null ? null :
+                cricketConfigurations.findFirstByChampionshipIdOrderByConfigurationVersionDesc(cid).orElse(null);
         for(Match m:fixtures){if(m.getStatus()!=MatchStatus.COMPLETED)continue; int[] a=stats.get(m.getTeamA().getId()),b=stats.get(m.getTeamB().getId());
             if(a==null||b==null)continue; a[0]++;b[0]++;a[3]+=n(m.getTeamAPoints());b[3]+=n(m.getTeamBPoints());
             if(m.getWinnerTeam()!=null&&m.getWinnerTeam().getId().equals(m.getTeamA().getId())){a[1]++;b[2]++;}
             else if(m.getWinnerTeam()!=null){b[1]++;a[2]++;}
-            if(innings!=null){List<CricketInnings> played=innings.findAllByChampionshipIdAndMatchIdOrderByInningsNumber(c.getChampionship().getId(),m.getId());CricketConfiguration rules=cricketConfigurations.findFirstByChampionshipIdOrderByConfigurationVersionDesc(c.getChampionship().getId()).orElse(null);if(rules!=null&&played.size()==2)for(CricketInnings inning:played){UUID batting=inning.getBattingTeam().getId();UUID bowling=m.getTeamA().getId().equals(batting)?m.getTeamB().getId():m.getTeamA().getId();int balls=inning.getWickets()>=rules.getPlayersPerSide()-1?rules.getOversPerInnings()*6:inning.getLegalBalls();rate.get(batting)[0]+=inning.getRuns();rate.get(batting)[1]+=balls;rate.get(bowling)[2]+=inning.getRuns();rate.get(bowling)[3]+=balls;}}}
+            boolean noResult = m.getWinnerTeam() == null && cricketStates != null && cricketStates
+                    .findByMatchIdAndChampionshipId(m.getId(), cid).map(state -> "NO_RESULT".equals(state.getOutcomeType())
+                            || (state.getResultText() != null && (state.getResultText().startsWith("NO RESULT")
+                            || state.getResultText().startsWith("ABANDONED")))).orElse(false);
+            if (m.getWinnerTeam() == null) {
+                a[noResult ? 5 : 4]++;
+                b[noResult ? 5 : 4]++;
+            }
+            if (!noResult && rules != null && "STANDARD".equals(rules.getNetRunRatePolicy())) {
+                List<CricketInnings> regulation = innings.findAllByChampionshipIdAndMatchIdOrderByInningsNumber(cid, m.getId())
+                        .stream().filter(inning -> inning.getInningsNumber() <= 2
+                                && inning.getStatus() == CricketInningsStatus.COMPLETED).toList();
+                if (regulation.size() == 2) {
+                    int allocation = Optional.ofNullable(m.getCricketOvers()).orElse(rules.getOversPerInnings());
+                    for (CricketInnings inning : regulation) {
+                        UUID batting = inning.getBattingTeam().getId();
+                        UUID bowling = m.getTeamA().getId().equals(batting) ? m.getTeamB().getId() : m.getTeamA().getId();
+                        int balls = inning.getWickets() >= rules.getPlayersPerSide() - 1 ? allocation * 6 : inning.getLegalBalls();
+                        rate.get(batting)[0] += inning.getRuns();
+                        rate.get(batting)[1] += balls;
+                        rate.get(bowling)[2] += inning.getRuns();
+                        rate.get(bowling)[3] += balls;
+                    }
+                }
+            }
+        }
         List<StandingDto> out=new ArrayList<>(); for(Team t:teams){int[] s=stats.get(t.getId());out.add(new StandingDto(
-                TeamRef.from(t),s[0],s[1],s[2],0,0,0,s[3],0,s[3],nrr(rate.get(t.getId())),0,List.of()));}
+                TeamRef.from(t),s[0],s[1],s[2],0,0,0,s[3],0,s[3],nrr(rate.get(t.getId())),0,List.of(),s[4],s[5]));}
         out.sort(Comparator.comparingInt(StandingDto::totalPoints).reversed().thenComparing(
                 Comparator.comparingDouble((StandingDto s)->Optional.ofNullable(s.netRunRate()).orElse(0d)).reversed()).thenComparing(Comparator.comparingInt(StandingDto::won).reversed()).thenComparing(x->x.team().name()));
         List<StandingDto> ranked=new ArrayList<>(); for(int i=0;i<out.size();i++){StandingDto s=out.get(i);ranked.add(new StandingDto(
-                s.team(),s.played(),s.won(),s.lost(),0,0,0,s.basePoints(),0,s.totalPoints(),s.netRunRate(),i+1,List.of()));} return ranked;
+                s.team(),s.played(),s.won(),s.lost(),0,0,0,s.basePoints(),0,s.totalPoints(),s.netRunRate(),i+1,List.of(),s.tied(),s.noResult()));} return ranked;
     }
     @Override public List<SeedPair> playoffPairings(int n){if(n==2)return List.of(new SeedPair(1,2));if(n==4)return List.of(new SeedPair(1,4),new SeedPair(2,3));bad("Cricket playoffs support two or four qualifiers");return List.of();}
     @Override public List<String> supportedWidgets(){return List.of("CRICKET_STANDINGS","NET_RUN_RATE","TOP_BATTERS","TOP_BOWLERS","UPCOMING_FIXTURES","PLAYOFF_BRACKET");}

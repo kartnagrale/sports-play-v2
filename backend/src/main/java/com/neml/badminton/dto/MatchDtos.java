@@ -11,10 +11,10 @@ public class MatchDtos {
 
     public record AdministrativeFixtureResultRequest(@NotNull UUID winnerTeamId,@NotBlank @Size(max=500)String reason) {}
 
-    public record TeamRef(UUID id, String name, String shortCode, String primaryColor) {
+    public record TeamRef(UUID id, String name, String shortCode, String primaryColor, String logoUrl) {
         public static TeamRef from(Team t) {
             if (t == null) return null;
-            return new TeamRef(t.getId(), t.getName(), t.getShortCode(), t.getPrimaryColor());
+            return new TeamRef(t.getId(), t.getName(), t.getShortCode(), t.getPrimaryColor(), t.getLogoUrl());
         }
     }
 
@@ -94,7 +94,8 @@ public class MatchDtos {
     }
 
     public record CreateMatchRequest(@NotNull UUID teamAId, @NotNull UUID teamBId,
-                                     @NotNull Instant scheduledAt, @Size(max=255) String venue) {}
+                                     @NotNull Instant scheduledAt, @Size(max=255) String venue,
+                                     @Min(1) @Max(50) Integer cricketOvers) {}
 
     public record AssignPlayersRequest(@NotNull List<UUID> sideAPlayerIds, @NotNull List<UUID> sideBPlayerIds) {}
 
@@ -104,7 +105,15 @@ public class MatchDtos {
     public record StandingDto(TeamRef team, Integer played, Integer won, Integer lost,
                               Integer formatWins, Integer formatLosses, Integer formatDiff,
                               Integer basePoints, Integer penalty, Integer totalPoints,
-                              Double netRunRate,Integer rank, List<UUID> unplayedPlayerIds) {}
+                              Double netRunRate,Integer rank, List<UUID> unplayedPlayerIds,
+                              Integer tied, Integer noResult) {
+        public StandingDto(TeamRef team, Integer played, Integer won, Integer lost, Integer formatWins,
+                           Integer formatLosses, Integer formatDiff, Integer basePoints, Integer penalty,
+                           Integer totalPoints, Double netRunRate, Integer rank, List<UUID> unplayedPlayerIds) {
+            this(team, played, won, lost, formatWins, formatLosses, formatDiff, basePoints, penalty,
+                    totalPoints, netRunRate, rank, unplayedPlayerIds, 0, 0);
+        }
+    }
 
     public record FormatLeaderDto(FormatType formatType, TeamRef leadingTeam, Integer wins,
                                   List<TeamStat> allTeams) {

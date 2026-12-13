@@ -19,6 +19,10 @@ public class TenantAuctionController {
     public List<BidDto> history(@PathVariable UUID championshipId,@PathVariable UUID auctionId){return service.history(championshipId,auctionId);}
     @PostMapping("/bid") @PreAuthorize("@championshipSecurity.canBid(#championshipId, #req.teamId(), authentication)")
     public AuctionStateDto bid(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody PlaceBidRequest req){return service.bid(championshipId,auctionId,req);}
+    @PostMapping("/pass") @PreAuthorize("@championshipSecurity.canBid(#championshipId, #req.teamId(), authentication)")
+    public AuctionStateDto pass(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody PassBidRequest req){return service.pass(championshipId,auctionId,req);}
+    @PostMapping("/admin/draw") @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
+    public AuctionStateDto draw(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody NextPlayerRequest req){return service.draw(championshipId,auctionId,req.playerId());}
     @PostMapping("/admin/{action}") @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
     public AuctionStateDto action(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@PathVariable String action){
         return switch(action){case "start"->service.start(championshipId,auctionId);case "pause"->service.pause(championshipId,auctionId);case "resume"->service.resume(championshipId,auctionId);case "undo"->service.undo(championshipId,auctionId);case "sell"->service.sell(championshipId,auctionId);case "unsold"->service.unsold(championshipId,auctionId);case "next"->service.next(championshipId,auctionId);default->throw new IllegalArgumentException("Unknown action");};

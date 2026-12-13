@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { DoorOpen, Eye, LockKeyhole } from "lucide-react";
@@ -11,9 +11,13 @@ import { toast } from "sonner";
 export default function JoinRoomPage() {
   const router = useRouter(); const setViewer = useChampionship((s) => s.setViewer);
   const [roomCode,setRoomCode]=useState(""); const [passcode,setPasscode]=useState(""); const [loading,setLoading]=useState(false);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("auction");
+    if (code) setRoomCode(code);
+  }, []);
   async function submit(e:FormEvent){e.preventDefault();setLoading(true);try{
     const {data}=await api.post<{token:string;championship:ChampionshipDto}>("/championships/join-room",{roomCode,passcode});
-    setViewer(data.championship,data.token);toast.success(`Joined ${data.championship.name} in viewer mode`);router.replace("/dashboard");
+    setViewer(data.championship,data.token);toast.success(`Joined ${data.championship.name} in viewer mode`);router.replace(new URLSearchParams(window.location.search).has("auction") ? "/auction/broadcast" : "/dashboard");
   }catch(err:any){toast.error(err?.response?.data?.message||"Could not join that room");}finally{setLoading(false);}}
   return <main className="min-h-screen grid place-items-center p-6 bg-bg">
     <section className="card-elev rounded-3xl p-8 w-full max-w-md border border-white/10">

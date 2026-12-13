@@ -99,7 +99,7 @@ export default function PlayersPage() {
             </thead>
             <tbody>
               {players.map((p) => (
-                <tr key={p.id} className="border-b border-white/5 hover:bg-white/5 transition-colors group">
+                <tr id={`player-${p.id}`} key={p.id} className="border-b border-white/5 hover:bg-white/5 transition-colors group">
                   <td className="p-4 text-white/40">{p.auctionOrder}</td>
                   <td className="p-4 font-medium">{p.fullName}</td>
                   <td className="p-4">

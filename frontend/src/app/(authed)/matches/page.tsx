@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, MatchDto, MatchFormatDto, PlayerDto, TeamDto, SquadSummaryDto } from "@/lib/api";
+import { api, MatchDto, MatchFormatDto, PlayerDto, TeamDto, SquadSummaryDto, CricketSportConfiguration } from "@/lib/api";
 import {CricketMatchPanel} from "@/components/CricketMatchPanel";
 import { createMatchSocket } from "@/lib/ws";
 import { useNavigation } from "@/lib/navigation";
@@ -15,6 +15,8 @@ export default function MatchesPage() {
   const role = useNavigation((state) => state.role);
   const active = useChampionship((state) => state.active);
   const isAdmin = role === "CHAMPIONSHIP_ADMIN";
+  const cricket = active?.sportType.toLowerCase() === "cricket";
+  const [defaultOvers, setDefaultOvers] = useState<number>();
   const [matches, setMatches] = useState<MatchDto[]>([]);
   const [teams, setTeams] = useState<TeamDto[]>([]);
   const [players, setPlayers] = useState<PlayerDto[]>([]);
@@ -23,28 +25,41 @@ export default function MatchesPage() {
   const [loading, setLoading] = useState(true);
   const [squadsReady, setSquadsReady] = useState(false);
   const selectedIdRef = useRef<string | null>(null);
+  const loadSequence = useRef(0);
   selectedIdRef.current = selectedId;
 
   const load = useCallback(async () => {
+    if (!active) return;
+    const request = ++loadSequence.current;
     setLoading(true);
     try {
-      const [m, t, p, squad] = await Promise.all([
+      const [m, t, p, squad, rules] = await Promise.all([
         api.get<MatchDto[]>("/matches"),
         api.get<TeamDto[]>("/teams"),
         api.get<PlayerDto[]>("/players"),
-        active ? api.get<SquadSummaryDto>(`/championships/${active.id}/squad-confirmations`) : Promise.resolve({data:null}),
+        api.get<SquadSummaryDto>(`/championships/${active.id}/squad-confirmations`).catch(error => {
+          if (isAdmin) throw error;
+          return {data:null};
+        }),
+        cricket && isAdmin ? api.get<CricketSportConfiguration>(`/championships/${active.id}/sport-configuration/cricket`) : Promise.resolve({data:null}),
       ]);
+      if (request !== loadSequence.current) return;
+      setDefaultOvers(rules.data?.oversPerInnings);
       setMatches(m.data);
       setTeams(t.data);
       setPlayers(p.data);
       setSquadsReady(Boolean(squad.data?.allSquadsLocked));
-      if (!selectedIdRef.current && m.data.length) setSelectedId(m.data[0].id);
+      if (!m.data.some(fixture => fixture.id === selectedIdRef.current)) {
+        const requested = new URLSearchParams(window.location.search).get("match");
+        setSelectedId(m.data.find(fixture => fixture.id === requested)?.id ??
+          (cricket ? m.data.find(fixture => fixture.status === "LIVE")?.id : undefined) ?? m.data[0]?.id ?? null);
+      }
     } catch (err) {
       console.warn("matches load failed", err);
     } finally {
-      setLoading(false);
+      if (request === loadSequence.current) setLoading(false);
     }
-  }, [active]);
+  }, [active, cricket, isAdmin]);
 
   useEffect(() => {
     load();
@@ -52,6 +67,7 @@ export default function MatchesPage() {
 
   // Realtime updates: reload matches whenever a MATCH event arrives.
   useEffect(() => {
+    if (!active) return;
     const client = createMatchSocket((evt) => {
       if (evt.type === "FORMAT_RESULT") {
         toast.success(`Match #${evt.data.matchNumber}: ${evt.data.teamA} vs ${evt.data.teamB} — result updated`);
@@ -60,22 +76,27 @@ export default function MatchesPage() {
       } else if (evt.type === "MATCH_CREATED") {
         toast.success(`New match created: ${evt.data.teamA} vs ${evt.data.teamB}`);
       }
-      load();
-    });
+      if (evt.type === "CRICKET_SCORE_UPDATED") {
+        setMatches(current => current.map(match => match.id === evt.data.matchId ? {...match, status: evt.data.status} : match));
+        if (evt.data.refreshTournament) void load();
+        return;
+      }
+      void load();
+    }, () => void load());
     return () => {
       client.deactivate();
     };
-  }, [load]);
+  }, [active, load]);
 
   const selected = matches.find((m) => m.id === selectedId);
 
   return (
-    <div className="p-10">
+    <div className="p-3 sm:p-6 xl:p-8">
       <div className="flex items-end justify-between mb-8 flex-wrap gap-4">
         <div>
           <div className="label-cap">Fixtures</div>
-          <h1 className="h-heading text-5xl font-bold mt-1" data-testid="matches-heading">Matches</h1>
-          <p className="text-white/50 mt-2 max-w-xl">League and playoff fixtures with backend-validated sport formats.</p>
+          <h1 className={`h-heading mt-1 font-bold ${cricket ? "text-3xl sm:text-4xl" : "text-5xl"}`} data-testid="matches-heading">Matches</h1>
+          {!cricket && <p className="text-white/50 mt-2 max-w-xl">League and playoff fixtures with backend-validated sport formats.</p>}
         </div>
         <div className="flex items-center gap-3">
           <button className="btn btn-ghost" onClick={() => load()} data-testid="refresh-matches-btn" title="Refresh matches">
@@ -104,8 +125,8 @@ export default function MatchesPage() {
 
       <div className="grid grid-cols-12 gap-6">
         {/* Sidebar list */}
-        <div className="col-span-12 lg:col-span-4">
-          <div className="space-y-2" data-testid="match-list">
+        <div className={cricket ? "col-span-12 xl:col-span-3" : "col-span-12 lg:col-span-4"}>
+          <div className={cricket ? "grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2 xl:max-h-none xl:grid-cols-1" : "space-y-2"} data-testid="match-list">
             {matches.map((m) => (
               <button
                 key={m.id}
@@ -125,7 +146,7 @@ export default function MatchesPage() {
                     <span className="text-white/40 text-xs">vs</span>
                     <TeamBadge team={m.teamB} />
                   </div>
-                  {m.status === "COMPLETED" && (
+                  {!cricket && m.status === "COMPLETED" && (
                     <div className="h-heading text-lg">{m.teamAFormatWins}-{m.teamBFormatWins}</div>
                   )}
                 </div>
@@ -137,15 +158,15 @@ export default function MatchesPage() {
 
         {/* Detail */}
         {selected && (
-          <div className="col-span-12 lg:col-span-8 space-y-4">
-            <MatchHeader match={selected} isAdmin={isAdmin} onDelete={async () => {
+          <div className={cricket ? "order-first col-span-12 min-w-0 xl:order-none xl:col-span-9" : "col-span-12 lg:col-span-8 space-y-4"}>
+            {!cricket && <MatchHeader match={selected} isAdmin={isAdmin} onDelete={async () => {
               if (!confirm("Delete this match?")) return;
               await api.delete(`/admin/matches/${selected.id}`);
               toast.success("Match deleted");
               setSelectedId(null);
               await load();
-            }} />
-            {active?.sportType.toLowerCase()==="cricket"?<CricketMatchPanel championshipId={active.id} match={selected} players={players} canManage={isAdmin}/>:<div className="space-y-3">
+            }} />}
+            {cricket && active ? <CricketMatchPanel key={selected.id} championshipId={active.id} match={selected} players={players} canManage={isAdmin}/>:<div className="space-y-3">
               {selected.formats.map((f) => (
                 <FormatCard
                   key={f.id}
@@ -162,7 +183,7 @@ export default function MatchesPage() {
       </div>
 
       {showCreate && (
-        <CreateMatchDialog teams={teams} onClose={() => setShowCreate(false)} onCreated={async () => { setShowCreate(false); await load(); }} />
+        <CreateMatchDialog teams={teams} defaultOvers={cricket ? defaultOvers : undefined} onClose={() => setShowCreate(false)} onCreated={async (id) => { selectedIdRef.current = id; setSelectedId(id); setShowCreate(false); await load(); }} />
       )}
     </div>
   );
@@ -422,19 +443,29 @@ function PlayerPicker({ label, options, value, setValue, max }: { label: string;
   );
 }
 
-function CreateMatchDialog({ teams, onClose, onCreated }: { teams: TeamDto[]; onClose: () => void; onCreated: () => void }) {
+function CreateMatchDialog({ teams, defaultOvers, onClose, onCreated }: { teams: TeamDto[]; defaultOvers?: number; onClose: () => void; onCreated: (id: string) => void }) {
   const [teamA, setTeamA] = useState(teams[0]?.id || "");
   const [teamB, setTeamB] = useState(teams[1]?.id || "");
-  const [when, setWhen] = useState(new Date().toISOString().slice(0, 16));
-  const [venue, setVenue] = useState("Center Court");
+  const [when, setWhen] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  });
+  const [venue, setVenue] = useState(defaultOvers ? "Main Ground" : "Center Court");
+  const [overs, setOvers] = useState(defaultOvers || 0);
+  const creating = useRef(false);
   const submit = async () => {
-    if (teamA === teamB) return toast.error("Teams must differ");
+    if (creating.current) return;
+    if (teamA === teamB || !teamA || !teamB) return toast.error("Select two different teams");
+    if (defaultOvers && (!Number.isInteger(overs) || overs < 1 || overs > 50)) return toast.error("Enter between 1 and 50 overs");
+    creating.current = true;
     try {
-      await api.post("/admin/matches", { teamAId: teamA, teamBId: teamB, scheduledAt: new Date(when).toISOString(), venue });
+      const {data} = await api.post<MatchDto>("/admin/matches", { teamAId: teamA, teamBId: teamB, scheduledAt: new Date(when).toISOString(), venue, cricketOvers: defaultOvers ? overs : null });
       toast.success("Match created");
-      onCreated();
+      onCreated(data.id);
     } catch (e: any) {
-      toast.error(e?.response?.data?.message || "Failed");
+      toast.error(e?.response?.data?.message || "Failed to schedule the match");
+    } finally {
+      creating.current = false;
     }
   };
   return (
@@ -463,6 +494,9 @@ function CreateMatchDialog({ teams, onClose, onCreated }: { teams: TeamDto[]; on
             <label className="label-cap block mb-1">Venue</label>
             <input className="input" value={venue} onChange={(e) => setVenue(e.target.value)} data-testid="new-venue" />
           </div>
+          {defaultOvers && <label className="block"><span className="label-cap mb-1 block">Overs per innings</span>
+            <input type="number" min={1} max={50} className="input" value={overs} onChange={event => setOvers(Number(event.target.value))}/>
+          </label>}
           <div className="flex gap-2 pt-2">
             <button className="btn btn-ghost flex-1 justify-center" onClick={onClose}>Cancel</button>
             <button className="btn btn-primary flex-1 justify-center" onClick={submit} data-testid="submit-new-match">Create</button>

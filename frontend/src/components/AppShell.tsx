@@ -82,6 +82,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!hydrated || !championshipHydrated) return <ShellLoading />;
 
+  // The read-only broadcast gets the full display; retain the same access gate.
+  if (pathname === "/auction/broadcast") {
+    return navigation.loading ? <ContentLoading /> : navigation.screens.length === 0 ? <NoAccess /> : allowed ? <main className="min-h-screen">{children}</main> : <ContentLoading />;
+  }
+
   return (
     <div className="min-h-screen bg-shell lg:flex">
       {menuOpen && (
