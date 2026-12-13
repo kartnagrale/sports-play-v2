@@ -37,7 +37,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
   const [detail, setDetail] = useState<{mode: string; draft: DeliveryDraft}>();
   const [edit, setEdit] = useState<Edit>();
   const [reason, setReason] = useState("");
-  const [awardChoices, setAwardChoices] = useState<Record<string, string>>({});
+  const [awardDraft, setAwardDraft] = useState<{revision?: number; choices: Record<string, string>}>({choices: {}});
   const [bowler, setBowler] = useState("");
   const [striker, setStriker] = useState("");
   const [nonStriker, setNonStriker] = useState("");
@@ -58,12 +58,13 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
     }
   }, [base]);
   useEffect(() => {
-    void load();
+    const initialLoad = window.setTimeout(() => void load(), 0);
     const client = createMatchSocket(event => {
       if (event.data?.matchId === match.id) void load();
     }, connected => { if (connected) void load(); }, championshipId);
     window.addEventListener("online", load);
     return () => {
+      window.clearTimeout(initialLoad);
       window.removeEventListener("online", load);
       void client.deactivate();
     };
@@ -77,9 +78,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
     return () => {open = false;};
   }, [canManage, championshipId]);
   const resultRevision = state?.resultRevision;
-  useEffect(() => {
-    setAwardChoices({});
-  }, [resultRevision]);
+  const awardChoices = awardDraft.revision === resultRevision ? awardDraft.choices : {};
 
   const editedBallId = edit?.ball.id;
   useEffect(() => {
@@ -293,11 +292,11 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
             <p className="text-sm">{name(award.playerId)} · {award.runs} ({award.balls}), {award.wickets}/{award.runsConceded} bowling · {award.legalBalls} balls</p>
             {state.resultPending && <CricketSelect label={`Override ${awardLabels[award.category]}`} emptyLabel="Use suggestion" value={awardChoices[award.category] || ""}
               options={[...lockedPlayers(match.teamA.id), ...lockedPlayers(match.teamB.id)]}
-              onChange={id => setAwardChoices(previous => {
-                const choices = {...previous};
+              onChange={id => setAwardDraft(previous => {
+                const choices = previous.revision === resultRevision ? {...previous.choices} : {};
                 if (id) choices[award.category] = id;
                 else delete choices[award.category];
-                return choices;
+                return {revision: resultRevision, choices};
               })}/>}
           </div>)}</div>
         </>}

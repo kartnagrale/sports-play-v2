@@ -59,7 +59,7 @@ export function CricketRoom({championshipId, rows, refresh}: {championshipId: st
     }
   }, [base]);
   useEffect(() => {
-    void load(true);
+    const initialLoad = window.setTimeout(() => void load(true), 0);
     const reconnect = () => {
       void load(true);
       void refresh();
@@ -71,6 +71,7 @@ export function CricketRoom({championshipId, rows, refresh}: {championshipId: st
     }, connected => { if (connected) reconnect(); }, championshipId);
     window.addEventListener("online", reconnect);
     return () => {
+      window.clearTimeout(initialLoad);
       window.removeEventListener("online", reconnect);
       void client.deactivate();
     };

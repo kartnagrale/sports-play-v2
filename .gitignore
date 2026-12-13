@@ -85,7 +85,6 @@ agenthub/agents/youtube/db
 # Generated local artifacts
 /tmp/
 /output/
-/tools/build_sports_play_guide.py
 /tools/capture_platform_guide.mjs
 /frontend/build_sports_play_writeup.py
 
