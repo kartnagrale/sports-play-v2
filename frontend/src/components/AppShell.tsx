@@ -72,6 +72,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     </>;
   }
   if (!hydrated || !championshipHydrated) return <div className="grid min-h-screen place-items-center"><LoadingIndicator label="Opening your workspace…" /></div>;
+  if (pathname === "/auction/broadcast" && allowed && !navigationLoading) {
+    return <main id="main-content" className="min-h-screen" key={active?.id}>{children}</main>;
+  }
   return <div className="app-shell" data-collapsed={collapsed}>
     <a href="#main-content" className="skip-link">Skip to content</a>
     <aside className="desktop-sidebar">{sidebar(collapsed)}<div className="border-t border-border p-3"><Button variant="ghost" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} className="w-full">{collapsed ? <ChevronRight size={16} /> : <><ChevronLeft size={16} />Collapse navigation</>}</Button></div></aside>

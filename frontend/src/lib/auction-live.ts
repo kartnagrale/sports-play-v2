@@ -1,5 +1,5 @@
 import type { AuctionStateDto, BidDto, TeamDto } from "./api";
-export interface ConfirmedSale { saleId: string; playerId: string; teamId: string; player: string; teamName: string; amount: number; revision: number; photoUrl?:string|null }
+export interface ConfirmedSale { saleId: string; playerId: string; teamId: string; player: string; teamName: string; amount: number; revision: number; atMaximumPrice?: boolean; photoUrl?:string|null }
 export function rankTeams(state: AuctionStateDto): { team: TeamDto; bid?: BidDto; rank?: number }[] {
   const bids = new Map<string, BidDto>();
   for (const bid of state.teamBids || []) {

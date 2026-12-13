@@ -31,7 +31,7 @@ export function useLiveAuction(championshipId?: string, auctionId?: string | nul
       setState(next); setError("");
       if (prior?.currentPlayer?.id !== next.currentPlayer?.id) { void loadPlayers(); }
       setOutcome(value => value && next.revision > value.revision ? null : value);
-      setSale(value => value && next.revision > value.revision ? null : value);
+      // Keep the confirmed sale visible while the next player’s state arrives.
     };
     const reconcile = async (baseline = false,refreshPlayers = false) => {
       const ticket = ++generation;

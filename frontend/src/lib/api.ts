@@ -192,9 +192,10 @@ export interface BidDto {
 export interface TeamAuctionEligibility {
   teamId:string;premiumPurchases:number;premiumLimit?:number|null;squadSlotsRemaining:number;
   femalePlayers:number;minimumFemale:number;malePlayers:number;minimumMale:number;
-  maximumAffordableBid:number;unavailableReason?:string|null;
+  starPlayers?: number;maximumAffordableBid:number;unavailableReason?:string|null;
 }
 export interface AuctionStateDto {
+  starPlayerIds?: string[]; starPlayerLimit?: number | null; starPlayersEditable?: boolean;
   minimumBid?:number;maximumBid?:number|null;maximumPremiumPurchases?:number|null;teamEligibility?:TeamAuctionEligibility[];
   revision: number;
   teamBids: BidDto[];

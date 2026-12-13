@@ -15,3 +15,10 @@ src/**/player-photos/**
 **/*.key
 **/*.pem
 **/*.env
+
+# Viewer celebration assets included in the runtime image.
+!public/
+!public/media/
+!public/media/auction/
+!public/media/auction/score_0[1-6].mp4
+!public/media/auction/sold-celebration.mp3

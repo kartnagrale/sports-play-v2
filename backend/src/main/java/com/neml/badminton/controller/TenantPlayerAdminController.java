@@ -80,7 +80,11 @@ public class TenantPlayerAdminController {
         Player player=players.findByIdAndChampionshipId(id,championshipId).orElseThrow(()->notFound("Player"));
         if(player.getStatus()==PlayerStatus.SOLD||player.getStatus()==PlayerStatus.PREASSIGNED)throw new ResponseStatusException(HttpStatus.CONFLICT,"Purchased players and preassigned captains cannot be deleted");
         if(player.getPhotoKey()!=null)photos.remove(championshipId,id,actor.getId());
-        states.findAllByChampionshipId(championshipId).stream()
+        var auctionStates = states.findAllByChampionshipId(championshipId);
+        if (auctionStates.stream().anyMatch(state -> state.starPlayers().contains(id))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Remove the player from the auction’s star selection before deleting them");
+        }
+        auctionStates.stream()
                 .filter(s->s.getCurrentPlayer()!=null&&s.getCurrentPlayer().getId().equals(id))
                 .forEach(s->{s.setCurrentPlayer(null);states.save(s);});
         jdbc.update("DELETE FROM play_neml.format_side_a_players WHERE player_id = ?",id);

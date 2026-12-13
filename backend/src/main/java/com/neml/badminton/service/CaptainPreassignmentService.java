@@ -20,13 +20,14 @@ public class CaptainPreassignmentService {
     private final TeamRepository teams;
     private final TournamentSettingsRepository settings;
     private final AuctionPolicyGuard guard;
+    private final AuctionStateRepository auctionStates;
     private final SquadConfirmationService squads;
     private final CompetitionAuditEventRepository audit;
     public CaptainPreassignmentService(ChampionshipRepository championships,ChampionshipRoleRepository roles,
             PlayerRepository players,TeamRepository teams,TournamentSettingsRepository settings,
-            AuctionPolicyGuard guard,SquadConfirmationService squads,CompetitionAuditEventRepository audit) {
+            AuctionPolicyGuard guard,SquadConfirmationService squads,CompetitionAuditEventRepository audit,AuctionStateRepository auctionStates) {
         this.championships=championships;this.roles=roles;this.players=players;this.teams=teams;this.settings=settings;
-        this.guard=guard;this.squads=squads;this.audit=audit;
+        this.guard=guard;this.squads=squads;this.audit=audit;this.auctionStates=auctionStates;
     }
     public record Assignment(UUID captainUserId,UUID teamId,String captainName,UUID playerId,Gender gender,String playerReference) {}
     @Transactional public List<Assignment> assignments(UUID cid) {
@@ -58,6 +59,10 @@ public class CaptainPreassignmentService {
         if(p!=null&&(p.getTeam()!=null||p.getCaptainUserId()!=null||p.getStatus()!=PlayerStatus.AVAILABLE||p.getGender()!=request.gender()))
             throw error(HttpStatus.CONFLICT,"Choose an unassigned available player with the correct gender");
         UUID chosenId=p==null?null:p.getId();
+        if (chosenId != null && auctionStates.findAllByChampionshipId(cid).stream()
+                .anyMatch(state -> state.starPlayers().contains(chosenId))) {
+            throw error(HttpStatus.CONFLICT,"Remove the player from the auction’s star selection before preassigning them");
+        }
         if(all.stream().anyMatch(x->reference.equals(x.getPlayerReference())&&!Objects.equals(x.getId(),chosenId)))
             throw error(HttpStatus.CONFLICT,"Player Reference belongs to another identity");
         if(p!=null&&p.getPlayerReference()!=null&&!reference.equals(p.getPlayerReference()))

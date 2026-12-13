@@ -1,5 +1,12 @@
 package com.neml.badminton.service;
 import com.neml.badminton.entity.*;
+import com.neml.badminton.repository.AuctionConfigurationRepository;
+import com.neml.badminton.repository.PlayerRepository;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import static org.mockito.Mockito.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,8 +50,34 @@ class NplAuctionRulesTest {
         var flexible=new AuctionBidRules.Rules(5,7,0,0,money(5000),null,null);
         assertThat(AuctionBidRules.unavailable(flexible,4,0,0,Gender.FEMALE,money(20000),money(20000))).isNull();
     }
+    @Test void teamsAtTheirStarLimitCanStillBuyOrdinaryPlayers() {
+        var players = mock(PlayerRepository.class);
+        var policies = mock(AuctionConfigurationRepository.class);
+        var evaluator = spy(new AuctionRuleEvaluator(players, null, policies, null));
+        var cid = UUID.randomUUID();
+        var team = Team.builder().id(UUID.randomUUID()).purseRemaining(money(85000)).build();
+        var otherTeam = Team.builder().id(UUID.randomUUID()).purseRemaining(money(100000)).build();
+        var owned = Player.builder().id(UUID.randomUUID()).gender(Gender.MALE)
+                .status(PlayerStatus.SOLD).soldPrice(money(5000)).build();
+        var star = Player.builder().id(UUID.randomUUID()).gender(Gender.FEMALE).build();
+        var regular = Player.builder().id(UUID.randomUUID()).gender(Gender.FEMALE).build();
+        doReturn(rules).when(evaluator).rules(cid);
+        when(policies.findFirstByChampionshipIdOrderByConfigurationVersionDesc(cid))
+                .thenReturn(Optional.of(AuctionConfiguration.builder().captainPreassignmentRequired(false).build()));
+        when(players.findAllByChampionshipIdAndTeamIdOrderByAuctionOrderAsc(cid, team.getId()))
+                .thenReturn(List.of(owned));
+
+        var stars = Set.of(owned.getId(), star.getId());
+        int cap = TenantAuctionService.starPlayerLimit(stars.size(), 2);
+        var capped = evaluator.evaluate(cid, team, star, money(5000), stars, cap);
+        assertThat(capped.starPlayers()).isEqualTo(1);
+        assertThat(capped.unavailableReason()).contains("star-player limit");
+        assertThat(evaluator.evaluate(cid, otherTeam, star, money(5000), stars, cap).unavailableReason()).isNull();
+        assertThat(evaluator.evaluate(cid, team, regular, money(5000), stars, cap).unavailableReason()).isNull();
+    }
+
     @Test void preassignedIdentityIsEligibleWithoutSale(){
-        Player p=Player.builder().status(PlayerStatus.PREASSIGNED).captainUserId(java.util.UUID.randomUUID()).team(new Team()).build();
+        Player p=Player.builder().status(PlayerStatus.PREASSIGNED).captainUserId(UUID.randomUUID()).team(new Team()).build();
         assertThat(p.isRosterEligible()).isTrue();assertThat(p.getSoldPrice()).isNull();assertThat(p.getAuction()).isNull();
         p.setSoldPrice(money(0));assertThat(p.isRosterEligible()).isFalse();
     }

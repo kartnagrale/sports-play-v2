@@ -8,7 +8,8 @@ import java.util.*;
 @Service
 public class AuctionRuleEvaluator {
     public record TeamEligibility(UUID teamId,int premiumPurchases,Integer premiumLimit,int squadSlotsRemaining,
-            int femalePlayers,int minimumFemale,int malePlayers,int minimumMale,BigDecimal maximumAffordableBid,String unavailableReason) {}
+            int femalePlayers,int minimumFemale,int malePlayers,int minimumMale,BigDecimal maximumAffordableBid,String unavailableReason,
+            int starPlayers) {}
     private final PlayerRepository players;
     private final TournamentSettingsRepository settings;
     private final AuctionConfigurationRepository policies;
@@ -30,7 +31,7 @@ public class AuctionRuleEvaluator {
         int required=competitions.findByChampionshipId(cid).map(CompetitionConfiguration::getMinimumRosterSize).orElse(s.getMaxSquadSize());
         return new AuctionBidRules.Rules(required,s.getMaxSquadSize(),s.getMinMale(),s.getMinFemale(),s.getPlayerBasePrice(),p.getMaximumBid(),p.getMaximumPremiumPurchases());
     }
-    public TeamEligibility evaluate(UUID cid,Team team,Player candidate,BigDecimal amount){
+    public TeamEligibility evaluate(UUID cid,Team team,Player candidate,BigDecimal amount,Set<UUID> starIds,Integer starLimit){
         var r=rules(cid);
         List<Player> roster=players.findAllByChampionshipIdAndTeamIdOrderByAuctionOrderAsc(cid,team.getId());
         int male=(int)roster.stream().filter(p->p.getGender()==Gender.MALE).count();
@@ -41,6 +42,11 @@ public class AuctionRuleEvaluator {
         if(r.maximumBid()!=null&&r.maximumPremiumPurchases()!=null&&premium>=r.maximumPremiumPurchases())affordable=affordable.min(r.maximumBid().subtract(new BigDecimal("0.01")));
         boolean captainRequired=Boolean.TRUE.equals(policies.findFirstByChampionshipIdOrderByConfigurationVersionDesc(cid).orElseThrow().getCaptainPreassignmentRequired());
         String reason=captainRequired&&roster.stream().noneMatch(p->p.getStatus()==PlayerStatus.PREASSIGNED&&p.isRosterEligible())?"Captain must be assigned to the team roster":candidate==null?"No active player":AuctionBidRules.unavailable(r,male,female,premium,candidate.getGender(),amount,team.getPurseRemaining());
-        return new TeamEligibility(team.getId(),premium,r.maximumPremiumPurchases(),Math.max(0,r.maximumPlayers()-roster.size()),female,r.minimumFemale(),male,r.minimumMale(),affordable.max(BigDecimal.ZERO),reason);
+        int starPlayers = (int) roster.stream().filter(player -> starIds.contains(player.getId())).count();
+        if (candidate != null && starIds.contains(candidate.getId())) {
+            if (starLimit == null) reason = "Star-player total must be a multiple of the number of teams";
+            else if (starPlayers >= starLimit) reason = "Team has reached its star-player limit (" + starLimit + ")";
+        }
+        return new TeamEligibility(team.getId(),premium,r.maximumPremiumPurchases(),Math.max(0,r.maximumPlayers()-roster.size()),female,r.minimumFemale(),male,r.minimumMale(),affordable.max(BigDecimal.ZERO),reason,starPlayers);
     }
 }

@@ -45,6 +45,50 @@ public class TenantAuctionService {
     @Transactional public AuctionStateDto state(UUID cid,UUID aid){Auction a=auction(cid,aid);return snapshot(cid,a,states.findByAuctionIdForUpdate(aid,cid).orElseThrow(()->notFound("Auction state")));}
     @Transactional public List<BidDto> history(UUID cid,UUID aid){auction(cid,aid);return bids.findTop50ByAuctionIdAndChampionshipIdOrderBySequenceNoDesc(aid,cid).stream().map(BidDto::from).toList();}
 
+    @Transactional
+    public AuctionStateDto setStarPlayers(UUID cid, UUID aid, StarPlayersRequest request) {
+        squadConfirmations.assertRosterMutable(cid);
+        AuctionState state = locked(cid, aid);
+        if (!starPlayersEditable(cid, state)) bad("Star-player selection is locked once the auction starts");
+        if (!Objects.equals(state.getVersion(), request.revision())) bad("Auction state changed. Refresh before saving star players");
+
+        Set<UUID> selected = new LinkedHashSet<>(request.playerIds());
+        if (selected.size() != request.playerIds().size()) bad("A star player can only be selected once");
+        int teamCount = teams.findAllByChampionshipIdOrderByName(cid).size();
+        assertStarTotal(selected.size(), teamCount);
+        List<Player> available = players.findAllByChampionshipIdOrderByAuctionOrderAsc(cid);
+        long matched = available.stream().filter(player -> selected.contains(player.getId()))
+                .filter(player -> player.getAuction() != null && aid.equals(player.getAuction().getId()))
+                .filter(player -> player.getStatus() == PlayerStatus.AVAILABLE || player.getStatus() == PlayerStatus.UNSOLD
+                        || player.getStatus() == PlayerStatus.ON_BLOCK)
+                .count();
+        if (matched != selected.size()) bad("Select only auction players who have not been purchased");
+
+        state.setStarPlayerIds(selected.toArray(UUID[]::new));
+        return publish(cid, aid, snapshot(cid, state.getAuction(), state));
+    }
+
+    private boolean starPlayersEditable(UUID cid, AuctionState state) {
+        return state.getStatus() == AuctionStatus.NOT_STARTED
+                && !bids.existsByAuctionIdAndChampionshipId(state.getAuction().getId(), cid);
+    }
+
+    static Integer starPlayerLimit(int starCount, int teamCount) {
+        return starCount > 0 && teamCount > 0 && starCount % teamCount == 0 ? starCount / teamCount : null;
+    }
+
+    private void assertStarTotal(int starCount, int teamCount) {
+        if (starCount > 0 && starPlayerLimit(starCount, teamCount) == null) {
+            bad("Star-player total must be a multiple of the number of teams (" + teamCount + ")");
+        }
+    }
+
+    private void assertReady(UUID cid, AuctionState state) {
+        List<Team> participants = teams.findAllByChampionshipIdOrderByName(cid);
+        ruleEvaluator.assertReady(cid, participants);
+        assertStarTotal(state.starPlayers().size(), participants.size());
+    }
+
     @Transactional public AuctionStateDto start(UUID cid,UUID aid){
         squadConfirmations.assertRosterMutable(cid);
         Championship championship=championships.findByIdForUpdate(cid).orElseThrow(()->notFound("Championship"));
@@ -52,7 +96,7 @@ public class TenantAuctionService {
         championship.setLifecyclePhase(ChampionshipPhase.AUCTION);championships.save(championship);
         Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);
         if(s.getStatus()==AuctionStatus.COMPLETED)bad("Completed auctions cannot be restarted; reset unsold players first");
-        ruleEvaluator.assertReady(cid,teams.findAllByChampionshipIdOrderByName(cid));
+        assertReady(cid,s);
         if(s.getCurrentPlayer()==null)selectNext(a,s);if(s.getCurrentPlayer()==null)bad("Add available players before starting the auction");
         s.setStatus(AuctionStatus.RUNNING);a.setStatus(AuctionStatus.RUNNING);deadlineIfRunning(s);save(a,s);return publish(cid,aid,snapshot(cid,a,s));
     }
@@ -60,7 +104,7 @@ public class TenantAuctionService {
     @Transactional public AuctionStateDto resume(UUID cid,UUID aid){
         squadConfirmations.assertRosterMutable(cid);
         Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);if(s.getStatus()==AuctionStatus.COMPLETED)bad("Completed auctions cannot be resumed");
-        ruleEvaluator.assertReady(cid,teams.findAllByChampionshipIdOrderByName(cid));
+        assertReady(cid,s);
         if(s.getCurrentPlayer()==null)selectNext(a,s);if(s.getCurrentPlayer()==null)bad("No available players remain");
         s.setStatus(AuctionStatus.RUNNING);a.setStatus(AuctionStatus.RUNNING);deadlineIfRunning(s);save(a,s);return publish(cid,aid,snapshot(cid,a,s));
     }
@@ -69,7 +113,7 @@ public class TenantAuctionService {
         squadConfirmations.assertRosterMutable(cid);
         Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);
         if (status != AuctionStatus.RUNNING && status != AuctionStatus.PAUSED) requireNoMaximumRound(s);
-        if(status==AuctionStatus.RUNNING)ruleEvaluator.assertReady(cid,teams.findAllByChampionshipIdOrderByName(cid));
+        if(status==AuctionStatus.RUNNING)assertReady(cid,s);
         s.setStatus(status);a.setStatus(status);
         deadlineIfRunning(s);save(a,s);return publish(cid,aid,snapshot(cid,a,s));
     }
@@ -96,7 +140,7 @@ public class TenantAuctionService {
         if (!round.atMaximum() && !atCeiling && req.amount().subtract(incrementBase).remainder(cfg.getBidIncrement()).signum() != 0) {
             bad("Bid must use the configured increment of ₹"+cfg.getBidIncrement().toPlainString());
         }
-        validateBid(cid, t, p, req.amount());
+        validateBid(cid, s, t, p, req.amount());
         long sequence = bids.maxSequence(aid,cid)+1;
         bids.save(Bid.builder().championship(a.getChampionship()).auction(a).player(p).team(t)
                 .amount(req.amount()).sequenceNo(sequence).active(true).build());
@@ -185,11 +229,17 @@ public class TenantAuctionService {
     private void sellLocked(UUID cid,Auction a,AuctionState s,Bid b){
         if(s.getCurrentPlayer()==null)bad("No active player");Player p=s.getCurrentPlayer();if(p.getStatus()==PlayerStatus.SOLD){advanceLocked(a,s);return;}
         Team t=b.getTeam();
-        validateBid(cid, t, p, b.getAmount());
+        validateBid(cid, s, t, p, b.getAmount());
         p.setTeam(t);p.setSoldPrice(b.getAmount());p.setStatus(PlayerStatus.SOLD);players.save(p);t.setPurseRemaining(t.getPurseRemaining().subtract(b.getAmount()));
         if(p.getGender()==Gender.MALE)t.setMaleCount(n(t.getMaleCount())+1);else t.setFemaleCount(n(t.getFemaleCount())+1);teams.save(t);s.setCurrentPlayer(null);states.save(s);
         advanceLocked(a,s);states.flush();
-        broadcaster.broadcastEvent(cid,a.getId(),"PLAYER_SOLD",Map.of("saleId",b.getId(),"playerId",p.getId(),"teamId",t.getId(),"player",p.getFullName(),"teamName",t.getName(),"amount",b.getAmount(),"revision",s.getVersion(),"photoUrl",Optional.ofNullable(PlayerDto.photoUrl(p)).orElse("")));
+        BigDecimal ceiling = ruleEvaluator.rules(cid).maximumBid();
+        boolean atMaximumPrice = ceiling != null && b.getAmount().compareTo(ceiling) == 0;
+        broadcaster.broadcastEvent(cid, a.getId(), "PLAYER_SOLD", Map.of(
+                "saleId", b.getId(), "playerId", p.getId(), "teamId", t.getId(),
+                "player", p.getFullName(), "teamName", t.getName(), "amount", b.getAmount(),
+                "revision", s.getVersion(), "photoUrl", Optional.ofNullable(PlayerDto.photoUrl(p)).orElse(""),
+                "atMaximumPrice", atMaximumPrice));
     }
     @Transactional public AuctionStateDto unsold(UUID cid,UUID aid){squadConfirmations.assertRosterMutable(cid);Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);requireNoMaximumRound(s);unsoldLocked(cid,a,s);return publish(cid,aid,snapshot(cid,a,s));}
     private void unsoldLocked(UUID cid,Auction a,AuctionState s){
@@ -260,8 +310,11 @@ public class TenantAuctionService {
                 auction.getId(), auction.getChampionship().getId(), player);
     }
 
-    private void validateBid(UUID cid, Team team, Player player, BigDecimal amount) {
-        String reason = ruleEvaluator.evaluate(cid,team,player,amount).unavailableReason();
+    private void validateBid(UUID cid, AuctionState state, Team team, Player player, BigDecimal amount) {
+        Set<UUID> starIds = Set.copyOf(state.starPlayers());
+        Integer starLimit = starIds.contains(player.getId())
+                ? starPlayerLimit(starIds.size(), teams.findAllByChampionshipIdOrderByName(cid).size()) : null;
+        String reason = ruleEvaluator.evaluate(cid, team, player, amount, starIds, starLimit).unavailableReason();
         if (reason != null) bad(reason);
     }
 
@@ -271,9 +324,11 @@ public class TenantAuctionService {
         var rules = ruleEvaluator.rules(cid);
         BigDecimal opening = player.getBasePrice().max(rules.minimumBid());
         List<Team> participants = teams.findAllByChampionshipIdOrderByName(cid);
+        Set<UUID> starIds = Set.copyOf(s.starPlayers());
+        Integer starLimit = starPlayerLimit(starIds.size(), participants.size());
         Map<UUID,BigDecimal> affordable = new HashMap<>();
         for (Team team : participants) {
-            var eligibility = ruleEvaluator.evaluate(cid,team,player,opening);
+            var eligibility = ruleEvaluator.evaluate(cid,team,player,opening,starIds,starLimit);
             if (eligibility.unavailableReason() == null) affordable.put(team.getId(),eligibility.maximumAffordableBid());
         }
         return AuctionRound.calculate(opening,config(cid).getBidIncrement(),rules.maximumBid(),
@@ -293,14 +348,18 @@ public class TenantAuctionService {
         TournamentSettings cfg=config(cid);
         var rules = ruleEvaluator.rules(cid);
         List<BidDto> teamBids=player==null?List.of():bids.findCurrentTeamBids(a.getId(),cid,player).stream().map(BidDto::from).toList();
-        var eligibility=participants.stream().map(t->ruleEvaluator.evaluate(cid,t,player,round==null?rules.minimumBid():round.minimum())).toList();
+        List<UUID> starPlayers = s.starPlayers();
+        Set<UUID> starIds = Set.copyOf(starPlayers);
+        Integer starLimit = starPlayerLimit(starIds.size(), participants.size());
+        var eligibility=participants.stream().map(t->ruleEvaluator.evaluate(cid,t,player,
+                round==null?rules.minimumBid():round.minimum(),starIds,starLimit)).toList();
         return new AuctionStateDto(s.getStatus(),player==null?null:PlayerDto.from(player),top,history,teamDtos,
                 remaining,s.getBidDeadline(),s.getTimerSeconds(),cfg.getBidIncrement(),cfg.getMaxSquadSize(),
                 cfg.getMinMale(),cfg.getMinFemale(),s.getVersion(),teamBids,rules.minimumBid(),
                 round==null?rules.maximumBid():round.maximum(),rules.maximumPremiumPurchases(),eligibility,
                 round==null?List.of():List.copyOf(round.eligibleLimits().keySet()),round==null?null:round.minimum(),
                 round!=null&&round.atMaximum(),round==null?List.of():round.maximumBids().stream()
-                        .map(bid->bid.getTeam().getId()).toList());
+                        .map(bid->bid.getTeam().getId()).toList(),starPlayers,starLimit,starPlayersEditable(cid,s));
     }
 
     private void selectNext(Auction a,AuctionState s){

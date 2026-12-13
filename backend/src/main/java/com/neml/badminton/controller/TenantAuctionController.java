@@ -27,6 +27,10 @@ public class TenantAuctionController {
     public AuctionStateDto action(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@PathVariable String action){
         return switch(action){case "start"->service.start(championshipId,auctionId);case "pause"->service.pause(championshipId,auctionId);case "resume"->service.resume(championshipId,auctionId);case "undo"->service.undo(championshipId,auctionId);case "sell"->service.sell(championshipId,auctionId);case "unsold"->service.unsold(championshipId,auctionId);case "next"->service.next(championshipId,auctionId);default->throw new IllegalArgumentException("Unknown action");};
     }
+    @PutMapping("/admin/star-players") @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
+    public AuctionStateDto starPlayers(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody StarPlayersRequest req) {
+        return service.setStarPlayers(championshipId, auctionId, req);
+    }
     @PostMapping("/admin/set-current") @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
     public AuctionStateDto setCurrent(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody NextPlayerRequest req){return service.setCurrent(championshipId,auctionId,req.playerId());}
     @PostMapping("/admin/reset-unsold") @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")

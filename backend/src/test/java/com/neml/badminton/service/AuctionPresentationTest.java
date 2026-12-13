@@ -65,6 +65,39 @@ class AuctionPresentationTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.state(cid,aid));
         verifyNoInteractions(bids);
     }
+    @Test void starSelectionRejectsInvalidTotalsAndPlayersOutsideTheAuction() {
+        prepare();
+        when(state.getStatus()).thenReturn(AuctionStatus.NOT_STARTED);
+        when(championships.findByIdForUpdate(cid)).thenReturn(Optional.of(new Championship()));
+        when(teams.findAllByChampionshipIdOrderByName(cid)).thenReturn(List.of(new Team(), new Team()));
+        UUID valid = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        when(players.findAllByChampionshipIdOrderByAuctionOrderAsc(cid)).thenReturn(List.of(
+                Player.builder().id(valid).auction(auction).status(PlayerStatus.AVAILABLE).build(),
+                Player.builder().id(other).auction(Auction.builder().id(UUID.randomUUID()).build())
+                        .status(PlayerStatus.AVAILABLE).build()));
+
+        var invalidTotal = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.setStarPlayers(cid, aid, new com.neml.badminton.dto.Dtos.StarPlayersRequest(List.of(valid), 17L)));
+        var invalidPlayer = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.setStarPlayers(cid, aid, new com.neml.badminton.dto.Dtos.StarPlayersRequest(List.of(valid, other), 17L)));
+        assertTrue(invalidTotal.getReason().contains("multiple"));
+        assertTrue(invalidPlayer.getReason().contains("auction players"));
+        verify(state, never()).setStarPlayerIds(any());
+    }
+
+    @Test void starSelectionCannotChangeAfterBiddingEvenIfTheStatusWasReset() {
+        prepare();
+        when(state.getStatus()).thenReturn(AuctionStatus.NOT_STARTED);
+        when(championships.findByIdForUpdate(cid)).thenReturn(Optional.of(new Championship()));
+        when(bids.existsByAuctionIdAndChampionshipId(aid, cid)).thenReturn(true);
+
+        var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.setStarPlayers(cid, aid, new com.neml.badminton.dto.Dtos.StarPlayersRequest(List.of(), 17L)));
+        assertTrue(error.getReason().contains("locked"));
+        verify(state, never()).setStarPlayerIds(any());
+    }
+
     @ParameterizedTest
     @CsvSource({"5500,false", "5000.01,false", "6500,true", "6000.01,true"})
     void offIncrementBidsAreRejectedBeforeAnyFinancialOrBidWrite(String amount,boolean existingBid) {
@@ -80,11 +113,11 @@ class AuctionPresentationTest {
         when(settings.findByChampionshipId(cid)).thenReturn(Optional.of(config));
         Team previous = Team.builder().id(new UUID(0, 1)).build();
         when(teams.findAllByChampionshipIdOrderByName(cid)).thenReturn(existingBid ? List.of(previous,team) : List.of(team));
-        when(evaluator.evaluate(cid,team,player,new BigDecimal("5000"))).thenReturn(
-                new AuctionRuleEvaluator.TeamEligibility(team.getId(),0,4,11,0,3,0,0,BigDecimal.valueOf(15000),null));
+        when(evaluator.evaluate(cid,team,player,new BigDecimal("5000"),Set.of(),null)).thenReturn(
+                new AuctionRuleEvaluator.TeamEligibility(team.getId(),0,4,11,0,3,0,0,BigDecimal.valueOf(15000),null,0));
         if (existingBid) {
-            when(evaluator.evaluate(cid,previous,player,new BigDecimal("5000"))).thenReturn(
-                    new AuctionRuleEvaluator.TeamEligibility(previous.getId(),0,4,11,0,3,0,0,BigDecimal.valueOf(15000),null));
+            when(evaluator.evaluate(cid,previous,player,new BigDecimal("5000"),Set.of(),null)).thenReturn(
+                    new AuctionRuleEvaluator.TeamEligibility(previous.getId(),0,4,11,0,3,0,0,BigDecimal.valueOf(15000),null,0));
             when(bids.findAllByAuctionIdAndChampionshipIdAndPlayerAndActiveTrueOrderBySequenceNoDesc(aid,cid,player))
                     .thenReturn(List.of(Bid.builder().team(previous).amount(new BigDecimal("5000")).build()));
         }
