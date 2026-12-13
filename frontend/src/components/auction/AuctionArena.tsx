@@ -40,10 +40,13 @@ export default function AuctionArena({ broadcast = false }: { broadcast?: boolea
   const [announcement,setAnnouncement]=useState("");
   const [viewerTheme, setViewerTheme] = useState<ViewerTheme>("gold");
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(viewerThemeStorageKey);
-      if (saved === "light" || saved === "dark" || saved === "gold") setViewerTheme(saved);
-    } catch { /* Local storage may be unavailable in restricted browser sessions. */ }
+    const restoreTheme = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(viewerThemeStorageKey);
+        if (saved === "light" || saved === "dark" || saved === "gold") setViewerTheme(saved);
+      } catch { /* Local storage may be unavailable in restricted browser sessions. */ }
+    }, 0);
+    return () => window.clearTimeout(restoreTheme);
   }, []);
 
   function changeViewerTheme(theme: ViewerTheme) {

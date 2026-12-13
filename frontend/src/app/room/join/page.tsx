@@ -14,8 +14,11 @@ export default function JoinRoomPage() {
   const router = useRouter(); const setViewer = useChampionship(state => state.setViewer);
   const [roomCode, setRoomCode] = useState(""); const [passcode, setPasscode] = useState(""); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get("auction");
-    if (code) setRoomCode(code);
+    const initializeRoom = window.setTimeout(() => {
+      const code = new URLSearchParams(window.location.search).get("auction");
+      if (code) setRoomCode(current => current || code);
+    }, 0);
+    return () => window.clearTimeout(initializeRoom);
   }, []);
   async function submit(event: FormEvent) {
     event.preventDefault(); if (loading) return; setLoading(true); setError("");
