@@ -13,10 +13,13 @@ export default function SoldCelebration({ sale, videoSrc, onClose }: { sale: Sol
   const audio = useRef<HTMLAudioElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [playing, setPlaying] = useState(false);
+  const usesSeparateSong = videoSrc.endsWith("/score_01.mp4");
+  const [songPlaying, setSongPlaying] = useState(false);
+  const [clipMuted, setClipMuted] = useState(true);
   const [mediaError, setMediaError] = useState("");
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const soundPlaying = usesSeparateSong ? songPlaying : videoPlaying && !clipMuted;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -75,27 +78,31 @@ export default function SoldCelebration({ sale, videoSrc, onClose }: { sale: Sol
     <div className={styles.card} ref={card} data-celebration="cat-dance" role="dialog" aria-modal="true" aria-labelledby="sale-player-name" aria-describedby="sale-result" data-testid="sold-celebration">
       <button className={styles.closeButton} ref={closeButton} onClick={onClose} aria-label="Close sold card">×</button>
       <button className={styles.audioToggle} type="button" onClick={() => {
-        const music = audio.current;
-        if (!music) return;
-        if (playing && videoPlaying) {
-          music.pause();
+        const clip = video.current;
+        if (!clip) return;
+        const song = audio.current;
+        if (soundPlaying) {
+          if (song) song.pause();
+          else clip.muted = true;
           return;
         }
         setMediaError("");
-        // Request both plays synchronously while the browser still sees the tap.
-        const clip = video.current;
-        const videoPlay = clip?.play();
-        const audioPlay = music.play();
-        void videoPlay?.catch(() => setMediaError("Video could not play. Tap to retry."));
-        void audioPlay.catch(() => setMediaError("Sound could not play. Tap to retry."));
-      }}>{playing && videoPlaying ? "Mute sound" : "Play video & sound"}</button>
-      <audio ref={audio} src="/media/auction/sold-celebration.mp3" preload="auto"
-        onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)} onError={() => setMediaError("Sound could not load. Tap to retry.")} />
+        // Unmute and play in the click so browser autoplay restrictions still allow sound.
+        clip.muted = usesSeparateSong;
+        void clip.play().catch(() => {
+          clip.muted = true;
+          setMediaError("Video could not play. Tap to retry.");
+        });
+        void song?.play().catch(() => setMediaError("Sound could not play. Tap to retry."));
+      }}>{soundPlaying ? "Mute sound" : videoPlaying ? "Play sound" : "Play video & sound"}</button>
+      {usesSeparateSong && <audio ref={audio} src="/media/auction/sold-celebration.mp3" preload="auto"
+        onPlaying={() => setSongPlaying(true)} onPause={() => setSongPlaying(false)}
+        onEnded={() => setSongPlaying(false)} onError={() => setMediaError("Sound could not load. Tap to retry.")} />}
       <canvas ref={canvas} className={styles.celebrationLayer} aria-hidden="true" />
       <div className={styles.videoWrap} aria-hidden="true">
         <video ref={video} className={styles.saleVideo} src={videoSrc} muted loop playsInline preload="auto"
           onPlaying={() => setVideoPlaying(true)} onPause={() => setVideoPlaying(false)}
+          onVolumeChange={event => setClipMuted(event.currentTarget.muted)}
           onError={() => setMediaError("Video could not load. Tap to retry.")} />
         <div className={styles.videoFade} />
       </div>

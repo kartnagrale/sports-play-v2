@@ -3,7 +3,9 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 export function MotionReveal({ children, className = "" }: { children: ReactNode; className?: string }) { return <div className={`motion-enter ${className}`}>{children}</div>; }
 export function UpdatedValue({ children, revision, announce = false }: { children: ReactNode; revision: string | number; announce?: boolean }) { return <span key={revision} className="motion-highlight rounded px-1 tabular-nums" aria-live={announce ? "polite" : undefined} aria-atomic={announce || undefined}>{children}</span>; }
 /** Interruptible FLIP: begin a new move at the current visual position during bursts. */
-export function ReorderGroup({ children, revision, className = "" }: { children: ReactNode; revision: string | number; className?: string }) {
+export function ReorderGroup({ children, revision, className = "", "data-testid": testId }: {
+  children: ReactNode; revision: string | number; className?: string; "data-testid"?: string;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string,{x:number;y:number}>());
   const animations = useRef<Animation[]>([]);
@@ -29,5 +31,5 @@ export function ReorderGroup({ children, revision, className = "" }: { children:
     media.addEventListener("change",stop);
     return () => { media.removeEventListener("change",stop); animations.current.forEach(animation => animation.cancel()); };
   },[]);
-  return <div ref={root} className={className}>{children}</div>;
+  return <div ref={root} className={className} data-testid={testId}>{children}</div>;
 }

@@ -78,7 +78,7 @@ export default function AuctionArena({ broadcast = false }: { broadcast?: boolea
       {live.error && <div className="form-error" role="alert">{live.error}</div>}
       {live.outcome && <div className="auction-notice" role="status" data-testid="unsold-result">{live.outcome}</div>}
       <ViewerAuctionBoard state={state} secondsLeft={secondsLeft} flash={false}
-        theme={viewerTheme} onThemeChange={changeViewerTheme}/>
+        theme={viewerTheme} onThemeChange={changeViewerTheme} epoch={live.epoch}/>
       {celebration}
     </>;
   }

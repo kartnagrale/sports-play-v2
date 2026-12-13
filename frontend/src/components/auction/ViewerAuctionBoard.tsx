@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AuctionStateDto } from "@/lib/api";
 import { rankTeams } from "@/lib/auction-live";
+import { ReorderGroup } from "@/components/ui/Motion";
 import styles from "./ViewerAuctionBoard.module.css";
 
 export const auctionMoney = (amount: number) => `₹${Number(amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -11,13 +12,15 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word
 const themeLabels = { light: "Light", dark: "Dark", gold: "Gold & Black" } as const;
 export type ViewerTheme = keyof typeof themeLabels;
 
-export default function ViewerAuctionBoard({ state, secondsLeft, flash, theme, onThemeChange }: {
+export default function ViewerAuctionBoard({ state, secondsLeft, flash, theme, onThemeChange, epoch }: {
   state: AuctionStateDto; secondsLeft: number | null; flash: boolean;
+  epoch: number;
   theme: ViewerTheme; onThemeChange: (theme: ViewerTheme) => void;
 }) {
   const current = state.currentPlayer;
   const highest = state.highestBid;
   const teams = rankTeams(state);
+  const teamOrder = teams.map(({ team }) => team.id).join(",");
   const biddingCount = teams.filter(item => item.bid).length;
   const tiedAtMaximum = (state.maximumBidTeamIds?.length ?? 0) > 1;
   const displayedPrice = highest?.amount ?? Math.max(Number(current?.basePrice ?? 0), Number(state.minimumBid ?? 0));
@@ -34,14 +37,15 @@ export default function ViewerAuctionBoard({ state, secondsLeft, flash, theme, o
     <section className={styles.panel} aria-labelledby="viewer-leaderboard-title">
       <header className={styles.header}><h2 id="viewer-leaderboard-title">Bidding leaderboard</h2><span>{biddingCount} bidding</span></header>
       <p className={styles.description}>Each team’s highest valid bid. No-bid teams follow below.</p>
-      <div className={styles.rows} data-testid="viewer-bid-leaderboard">
-        {teams.map(({ team, bid }) => <div key={team.id} className={`${styles.bidRow} ${highest?.teamId === team.id ? styles.leading : ""}`}>
+      <ReorderGroup key={`${current?.id ?? "waiting"}:${epoch}`} revision={teamOrder}
+        className={styles.rows} data-testid="viewer-bid-leaderboard">
+        {teams.map(({ team, bid }) => <div key={team.id} data-motion-id={team.id} className={`${styles.bidRow} ${highest?.teamId === team.id ? styles.leading : ""}`}>
           <div className={styles.monogram} aria-hidden="true">{initials(team.name)}</div>
           <div className={styles.teamIdentity}><h3>{team.name}</h3><p>{bid !== undefined ? (highest?.teamId === team.id ? "Leading bid" : "Highest confirmed bid") : "No bid for this player"}</p></div>
           <strong className={styles.teamBid}>{bid !== undefined ? auctionMoney(bid.amount) : "–"}</strong>
         </div>)}
         {!teams.length && <p className={styles.empty}>Teams will appear once they are added.</p>}
-      </div>
+      </ReorderGroup>
     </section>
 
     <section className={`${styles.spotlight} ${flash ? styles.bidFlash : ""}`} aria-label="Current player and bid">
