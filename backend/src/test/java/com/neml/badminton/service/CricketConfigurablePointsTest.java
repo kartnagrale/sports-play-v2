@@ -1,19 +1,28 @@
 package com.neml.badminton.service;
-import com.neml.badminton.entity.*;
+
+import com.neml.badminton.entity.CompetitionStageType;
+import com.neml.badminton.entity.Match;
+import com.neml.badminton.entity.Team;
 import org.junit.jupiter.api.Test;
+
 import java.util.UUID;
-import static org.assertj.core.api.Assertions.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
 class CricketConfigurablePointsTest {
-    Team a=Team.builder().id(UUID.randomUUID()).build(),b=Team.builder().id(UUID.randomUUID()).build();
-    Match match=Match.builder().teamA(a).teamB(b).build();
-    @Test void customWinAndLossPointsAreAppliedToBothSides(){
-        CricketScoringService.applyPoints(match,b,3,1,2);
-        assertThat(match.getTeamAPoints()).isEqualTo(1);assertThat(match.getTeamBPoints()).isEqualTo(3);
+    private final Team teamA = Team.builder().id(UUID.randomUUID()).build();
+    private final Team teamB = Team.builder().id(UUID.randomUUID()).build();
+    private final Match match = Match.builder().stageType(CompetitionStageType.LEAGUE)
+            .teamA(teamA).teamB(teamB).build();
+
+    @Test void usesConfiguredPointsForTheWinnerAndLoser() {
+        match.setWinnerTeam(teamB);
+        assertThat(CricketScoringService.pointsFor(match, teamA, 3, 1, 2)).isEqualTo(1);
+        assertThat(CricketScoringService.pointsFor(match, teamB, 3, 1, 2)).isEqualTo(3);
     }
-    @Test void configuredDrawPointsAndNplExamplesArePreserved(){
-        CricketScoringService.applyPoints(match,null,2,0,1);
-        assertThat(match.getTeamAPoints()).isEqualTo(1);assertThat(match.getTeamBPoints()).isEqualTo(1);
-        CricketScoringService.applyPoints(match,a,2,0,1);
-        assertThat(match.getTeamAPoints()).isEqualTo(2);assertThat(match.getTeamBPoints()).isZero();
+
+    @Test void usesConfiguredNeutralPointsForBothTeams() {
+        assertThat(CricketScoringService.pointsFor(match, teamA, 2, 0, 1)).isEqualTo(1);
+        assertThat(CricketScoringService.pointsFor(match, teamB, 2, 0, 1)).isEqualTo(1);
     }
 }

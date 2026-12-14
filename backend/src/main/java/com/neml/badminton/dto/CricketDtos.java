@@ -46,6 +46,7 @@ public class CricketDtos {
     public record ConfirmResultRequest(@NotNull Integer expectedResultRevision, Map<String, @NotNull UUID> awards) {}
     public record AdministrativeResultRequest(@NotBlank @Pattern(regexp="TEAM_WIN|TIE|NO_RESULT|ABANDONED") String outcome,
                                               UUID winnerTeamId, @NotBlank @Size(max=500) String reason) {}
+    public record IncomingBatterRequest(@NotNull Long expectedInningsVersion, @NotNull UUID playerId) {}
     public record DeliveryCorrectionRequest(@NotNull Long expectedInningsVersion,
                                              @NotBlank @Size(max=500) String reason) {}
     public record ReplaceDeliveryRequest(@NotNull Long expectedInningsVersion, @NotBlank @Size(max=500) String reason,

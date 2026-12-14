@@ -8,7 +8,7 @@ import {api, type CricketDeliveryDto, type CricketInningsDto, type CricketMatchS
 import {createMatchSocket} from "@/lib/ws";
 import {CricketBanner, CricketCurrent, CricketScorecards, scoringPanel} from "./CricketScorecard";
 import {CricketSelect, CricketSetup} from "./CricketSetup";
-import {ballPayload, CricketDeliveryForm, emptyBall, forCorrection, totalRuns, type DeliveryDraft} from "./CricketDeliveryForm";
+import {ballPayload, CricketDeliveryForm, emptyBall, forCorrection, type DeliveryDraft} from "./CricketDeliveryForm";
 
 const BUTTON = "min-h-12 rounded-lg border px-2 py-2 font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 text-[#fff] focus-visible:outline-blue-700 dark:focus-visible:outline-blue-200 disabled:opacity-50 enabled:active:translate-y-px";
 const BLUE = BUTTON + " border-[#3987de] bg-gradient-to-b from-[#116cce] to-[#104588] enabled:hover:brightness-95";
@@ -92,6 +92,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
   const active = state?.innings.find(i => i.status === "LIVE");
   const current = active || state?.innings.at(-1);
   const latest = state?.innings.at(-1);
+  const latestScored = state?.innings.filter(i => i.deliveries.length > 0).at(-1);
   const lockedPlayers = (teamId?: string) => (state?.playingSides[teamId || ""] || []).map(id => ({id, fullName: name(id)}));
   const other = (teamId: string) => teamId === match.teamA.id ? match.teamB.id : match.teamA.id;
   const batting = lockedPlayers(active?.battingTeamId);
@@ -102,7 +103,10 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
     nonStrikerPlayerId: active?.nextNonStrikerPlayerId || nonStriker,
     bowlerPlayerId: active?.nextBowlerPlayerId || bowler,
   };
-  const ready = active && config && lineup.strikerPlayerId && lineup.nonStrikerPlayerId &&
+  const lastActiveBall = active?.deliveries.at(-1);
+  const awaitingBatter = Boolean(lastActiveBall?.wicket && !lastActiveBall.incomingPlayerId &&
+    (!active?.nextStrikerPlayerId || !active.nextNonStrikerPlayerId));
+  const ready = !awaitingBatter && active && config && lineup.strikerPlayerId && lineup.nonStrikerPlayerId &&
     lineup.strikerPlayerId !== lineup.nonStrikerPlayerId && active.eligibleBowlerIds.includes(lineup.bowlerPlayerId);
   const statusCode = (failure: unknown) => (failure as {response?: {status?: number}})?.response?.status;
 
@@ -126,6 +130,12 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
     }
   };
 
+  const clearScoringInputs = () => {
+    setDetail(undefined);
+    setBowler("");
+    setStriker("");
+    setNonStriker("");
+  };
   const saveBall = async (request: Pending) => {
     const {inningsId, ...payload} = request;
     const saved = await act("ball", () => api.post(`${base}/innings/${inningsId}/deliveries`, payload), failure => {
@@ -136,10 +146,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
     });
     if (saved) {
       setRetry(undefined);
-      setDetail(undefined);
-      setBowler("");
-      setStriker("");
-      setNonStriker("");
+      clearScoringInputs();
       setStatusNotice("Delivery saved");
     }
   };
@@ -155,12 +162,31 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
       wicket: mode === "Wicket", dismissalType: mode === "Wicket" && !active?.freeHit ? "BOWLED" : "",
       wicketPlayerId: mode === "Wicket" ? lineup.strikerPlayerId : ""}});
   };
-  const undo = () => {
-    const last = latest?.deliveries.at(-1);
-    if (!latest || !last || !window.confirm(`Undo delivery #${last.sequence}?`)) return;
-    void act("undo", () => api.delete(`${base}/innings/${latest.id}/deliveries/${last.id}`, {
-      data: {expectedInningsVersion: latest.version, reason: "Undo last ball"},
+  const undo = async () => {
+    const last = latestScored?.deliveries.at(-1);
+    if (!latestScored || !last || !window.confirm(`Undo delivery #${last.sequence}?`)) return;
+    const saved = await act("undo", () => api.delete(`${base}/innings/${latestScored.id}/deliveries/${last.id}`, {
+      data: {expectedInningsVersion: latestScored.version, reason: "Undo last ball"},
     }));
+    if (saved) clearScoringInputs();
+  };
+  const resetLastOver = async () => {
+    if (!latestScored || !window.confirm("Reset the last over? All deliveries in that over, including extras, will be reversed.")) return;
+    const saved = await act("reset over", () => api.post(`${base}/innings/${latestScored.id}/reset-last-over`, {
+      expectedInningsVersion: latestScored.version, reason: "Reset last over",
+    }));
+    if (saved) clearScoringInputs();
+  };
+  const confirmBatter = async () => {
+    if (!active) return;
+    const playerId = active.nextStrikerPlayerId ? nonStriker : striker;
+    if (!playerId) return;
+    if (await act("incoming batter", () => api.put(`${base}/innings/${active.id}/incoming-batter`, {
+      expectedInningsVersion: active.version, playerId,
+    }))) {
+      setStriker("");
+      setNonStriker("");
+    }
   };
   const overrideTarget = () => {
     const targetRuns = Number(window.prompt("New target (runs)", String(active?.target ?? "")));
@@ -200,18 +226,22 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
     if (!state || !window.confirm("Confirm this result and its awards for the tournament standings?")) return;
     void act("confirm", () => api.post(`${base}/confirmation`, {expectedResultRevision:state.resultRevision, awards: awardChoices}));
   };
-  const inningsEnds = (innings: CricketInningsDto, draft: DeliveryDraft) => Boolean(config &&
-    ((innings.target != null && innings.runs + totalRuns(draft, config) >= innings.target) ||
-      (innings.ballsRemaining === 1 && !draft.wides && !draft.noBalls) ||
-      (draft.wicket && innings.wickets + 1 >= (innings.inningsNumber > 2 ? Math.min(2,config.playersPerSide - 1) : config.playersPerSide - 1))));
   const disabled = !ready || Boolean(busy || retry);
-  const latestCanUndo = latest && latest.deliveries.length > 0;
+  const reversalControls = <div className="flex flex-wrap gap-2">
+    <button type="button" className="btn btn-ghost min-h-11" disabled={Boolean(busy || retry) || !latestScored} onClick={undo}>
+      <RotateCcw size={15}/> Undo Last Ball
+    </button>
+    <button type="button" className="btn btn-ghost min-h-11" disabled={Boolean(busy || retry) || !latestScored} onClick={resetLastOver}>
+      Reset Last Over
+    </button>
+  </div>;
   const issueNumber = Number(/^Delivery #(\d+):/u.exec(error)?.[1]);
   const conflictBall = edit && issueNumber > edit.ball.sequence ? edit.innings.deliveries.find(ball => ball.sequence === issueNumber) : undefined;
 
 
   return <div className="min-w-0 space-y-4 text-[color:var(--text-main)]">
-    <CricketBanner match={match} state={state} current={current}/>
+    <CricketBanner match={match} state={state} current={current} animate={!canManage} name={name}/>
+    {canManage && !active && latestScored && reversalControls}
     {!state && !error && !loadError && <p className="p-2 text-sm text-slate-700 dark:text-blue-100" role="status">Loading scorecard…</p>}
     {(error || loadError) && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-rose-500/70 bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-100 p-3 text-sm" role="alert">
       {error || loadError}
@@ -228,8 +258,11 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
       {canManage && active && config && <section aria-label="Scoring controls" className={`${scoringPanel} space-y-3 p-3 sm:p-4`}>
         {(!active.nextStrikerPlayerId || !active.nextNonStrikerPlayerId || !active.nextBowlerPlayerId) &&
           <div className="grid gap-2 rounded-lg border border-blue-500/40 bg-blue-50 dark:bg-[#10234a] p-3 sm:grid-cols-2">
-            {!active.nextStrikerPlayerId && <CricketSelect label="Select striker" value={striker} options={availableBatters.filter(p => p.id !== lineup.nonStrikerPlayerId)} onChange={setStriker}/>}
-            {!active.nextNonStrikerPlayerId && <CricketSelect label="Select non-striker" value={nonStriker} options={availableBatters.filter(p => p.id !== lineup.strikerPlayerId)} onChange={setNonStriker}/>}
+            {!active.nextStrikerPlayerId && <CricketSelect label={awaitingBatter ? "Incoming batter on strike" : "Select striker"} value={striker} options={availableBatters.filter(p => p.id !== lineup.nonStrikerPlayerId)} onChange={setStriker}/>}
+            {!active.nextNonStrikerPlayerId && <CricketSelect label={awaitingBatter ? "Incoming batter at non-striker’s end" : "Select non-striker"} value={nonStriker} options={availableBatters.filter(p => p.id !== lineup.strikerPlayerId)} onChange={setNonStriker}/>}
+            {awaitingBatter && <button type="button" className="btn btn-primary self-end"
+              disabled={Boolean(busy || retry) || !(active.nextStrikerPlayerId ? nonStriker : striker)}
+              onClick={() => void confirmBatter()}>Confirm incoming batter</button>}
             {!active.nextBowlerPlayerId && <CricketSelect label={active.legalBalls ? "Select next bowler" : "Select opening bowler"}
               value={bowler} options={fielding.filter(p => active.eligibleBowlerIds.includes(p.id))} onChange={setBowler}/>}
           </div>}
@@ -260,7 +293,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
         {detail && <section className="space-y-3 rounded-lg border border-blue-500/40 bg-blue-50 dark:bg-[#10234a] p-3">
           <h3 className="font-bold">{detail.mode}</h3>
           <CricketDeliveryForm mode={detail.mode} draft={detail.draft} change={draft => setDetail({...detail,draft})}
-            rules={config} batters={batting} fielders={fielding} incoming={availableBatters} freeHit={active.freeHit} inningsEnds={inningsEnds(active, detail.draft)}/>
+            rules={config} batters={batting} fielders={fielding} freeHit={active.freeHit}/>
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-primary" disabled={disabled} onClick={() => submitBall({...detail.draft,...lineup})}>Save delivery</button>
             <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={() => setDetail(undefined)}>Cancel</button>
@@ -268,12 +301,11 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
         </section>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-ghost min-h-11" disabled={disabled} onClick={() => beginDetail("Other")}>Other</button>
-          <button type="button" className="btn btn-ghost min-h-11" disabled={Boolean(busy || retry) || !latestCanUndo} onClick={undo}><RotateCcw size={15}/> Undo Last Ball</button>
+          {reversalControls}
         </div>
       </section>}
       {current && <CricketCurrent innings={current} name={name}/>}
     </div>
-    {canManage && !active && latestCanUndo && <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={undo}><RotateCcw size={15}/> Undo Last Ball</button>}
     {canManage && config && state && state.status !== "COMPLETED" && !state.resultPending && <div className="flex flex-wrap gap-2">
       {active?.target && config.administrativeTargetOverrideAllowed && <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={overrideTarget}>Override target</button>}
       {config.administrativeResultOverrideAllowed && config.abandonmentPolicy === "ADMINISTRATIVE_NO_RESULT" &&
@@ -306,7 +338,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
       <h3 className="font-bold">Correct delivery #{edit.ball.sequence} · Innings {edit.innings.inningsNumber}</h3>
       <CricketDeliveryForm mode="Correct delivery" draft={edit.draft} change={draft => setEdit({...edit,draft})} rules={config}
         batters={lockedPlayers(edit.innings.battingTeamId)} fielders={lockedPlayers(other(edit.innings.battingTeamId))}
-        incoming={lockedPlayers(edit.innings.battingTeamId)} freeHit={false} inningsEnds={false} editPlayers/>
+        incoming={lockedPlayers(edit.innings.battingTeamId)} freeHit={false} editPlayers/>
       {error && <p role="alert" className="rounded bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-100 p-2 text-sm">{error}</p>}
       {error.startsWith("The updated target ends innings") && !edit.trimChase && <button className="btn btn-ghost" onClick={() => {
         if (window.confirm("Remove deliveries made after the revised chase was won?")) setEdit({...edit,trimChase:true});
@@ -329,7 +361,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
           <h4 className="font-semibold">Resolve delivery #{sequence}</h4>
           <CricketDeliveryForm mode="Correct delivery" draft={draft} change={next => setEdit({...edit,later:{...edit.later,[sequence]:next}})} rules={config}
             batters={lockedPlayers(edit.innings.battingTeamId)} fielders={lockedPlayers(other(edit.innings.battingTeamId))}
-            incoming={lockedPlayers(edit.innings.battingTeamId)} freeHit={false} inningsEnds={false} editPlayers/>
+            incoming={lockedPlayers(edit.innings.battingTeamId)} freeHit={false} editPlayers/>
         </div>)}
       {edit.discard && <p className="text-sm text-amber-800 dark:text-amber-200">Delivery #{edit.discard} and later will be removed from this innings.</p>}
       <label className="block text-sm">Correction reason<input className="input mt-1 w-full" maxLength={500} value={reason} onChange={e => setReason(e.target.value)}/></label>
@@ -340,7 +372,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
     </section>}
     {state && Boolean(state.innings.length) && (compact
       ? <Link className="btn btn-ghost" href={`/matches?match=${match.id}`}>Full scorecard and ball-by-ball history</Link>
-      : <CricketScorecards innings={state.innings} name={name} teamName={id => id === match.teamA.id ? match.teamA.name : match.teamB.name}
+      : <CricketScorecards innings={state.innings} name={name} teams={[match.teamA, match.teamB]}
         correct={canManage ? openingEdit : undefined}/>)}
   </div>;
 }

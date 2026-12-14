@@ -49,6 +49,31 @@ class CricketDeliveryRulesTest {
         assertThat(ledger.get(3).getStrikerPlayerId()).isEqualTo(ledger.get(4).getStrikerPlayerId());
     }
 
+    @Test void resetOverIncludesExtrasAndUsesTheLastCompletedOverWhenNoNewBallWasBowled() {
+        var ledger = new ArrayList<CricketDelivery>();
+        for (int i = 0; i < 7; i++) {
+            ledger.add(CricketDelivery.builder().legalBall(i != 1).build());
+        }
+        assertThat(CricketScoringService.lastOverStart(ledger)).isZero();
+
+        ledger.add(CricketDelivery.builder().legalBall(false).build());
+        ledger.add(CricketDelivery.builder().legalBall(true).build());
+        assertThat(CricketScoringService.lastOverStart(ledger)).isEqualTo(7);
+    }
+
+    @Test void sixthBallWicketLeavesTheIncomingBatterAtTheNonStrikerEnd() {
+        var wicket = CricketDelivery.builder().strikerPlayerId(batter).nonStrikerPlayerId(partner)
+                .wicket(true).wicketPlayerId(batter).dismissalType("BOWLED")
+                .legalBall(true).completedRuns(0).build();
+        assertThat(CricketDeliveryRules.nextEnds(wicket, 6))
+                .isEqualTo(new CricketDeliveryRules.Ends(partner, null));
+
+        UUID incoming = UUID.randomUUID();
+        wicket.setIncomingPlayerId(incoming);
+        assertThat(CricketDeliveryRules.nextEnds(wicket, 6))
+                .isEqualTo(new CricketDeliveryRules.Ends(partner, incoming));
+    }
+
     @Test void aPenaltyAloneKeepsTheBattersAtTheirEndsEvenWithConfiguredExtraValues() {
         rules.setWideBallRuns(3);
         rules.setNoBallRuns(3);

@@ -1,6 +1,8 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { CricketBatterDto, CricketBowlerDto, CricketDeliveryDto, CricketInningsDto, CricketMatchStateDto, MatchDto } from "@/lib/api";
+
+import { CricketCelebrationBanner } from "./CricketCelebrationBanner";
 
 export const scoringPanel = "min-w-0 rounded-xl border border-slate-200 bg-bg-surface text-[color:var(--text-main)] shadow-sm dark:border-slate-700 dark:bg-[#0b172c]";
 export const rate = (value?: number | null) => value == null ? "—" : value.toFixed(2);
@@ -18,10 +20,12 @@ function Team({team, batting}: { team: MatchDto["teamA"]; batting: boolean }) {
   </div>;
 }
 
-export function CricketBanner({ match, state, current }: {
+export function CricketBanner({ match, state, current, animate, name }: {
   match: MatchDto;
   state: CricketMatchStateDto | null;
   current?: CricketInningsDto;
+  animate?: boolean;
+  name: NameFor;
 }) {
   const teams = [match.teamA, match.teamB];
   const [left, right] = current?.battingTeamId === match.teamB.id ? [match.teamB, match.teamA] : teams;
@@ -30,12 +34,13 @@ export function CricketBanner({ match, state, current }: {
     : state?.status === "COMPLETED" || match.status === "COMPLETED" ? "Completed" : "Upcoming";
   const winner = teams.find(team => team.id === state?.winnerTeamId);
   const toss = teams.find(team => team.id === state?.tossWinnerTeamId);
-  return <section aria-label="Cricket scoreboard" className="overflow-hidden rounded-2xl border border-blue-200 bg-bg-surface shadow-sm dark:border-blue-400/35 dark:bg-[#0b1834]">
+  return <div>
+  <section aria-label="Cricket scoreboard" className="cricket-score-banner overflow-hidden rounded-2xl border border-blue-200 dark:border-blue-400/35">
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-slate-700 dark:text-blue-100">
       <span>Match {match.matchNumber}{match.venue ? ` · ${match.venue}` : ""}</span>
       <span className={`rounded-full px-3 py-1 font-semibold ${status === "Live" ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300" : "bg-bg-elev"}`} data-testid="cricket-status">{status}</span>
     </div>
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 bg-gradient-to-r from-blue-100 via-slate-50 to-violet-100 text-slate-950 dark:from-[#0648a1] dark:via-[#0b1834] dark:to-[#482389] dark:text-[#fff] px-3 py-5 sm:gap-5 sm:px-6">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-slate-950 dark:text-[#fff] px-3 py-5 sm:gap-5 sm:px-6">
       <Team team={left} batting={current?.status === "LIVE"} />
       <div className="text-center tabular-nums">
         <div className="text-4xl font-black leading-none sm:text-6xl" data-testid="cricket-score">{current ? `${current.runs}/${current.wickets}` : "–"}</div>
@@ -53,7 +58,10 @@ export function CricketBanner({ match, state, current }: {
       {winner ? `${winner.name} · ` : ""}{state.resultText}
     </p>}
     {toss && <p className="border-t border-white/10 px-3 py-2 text-center text-xs text-slate-600 dark:text-blue-200">{toss.name} won the toss and chose to {state?.tossDecision?.toLowerCase()}</p>}
-  </section>;
+  </section>
+  {animate && current && <CricketCelebrationBanner key={current.id} deliveries={current.deliveries}
+    team={left.name} name={name}/>}
+  </div>;
 }
 
 type NameFor = (id?: string | null) => string;
@@ -119,20 +127,38 @@ export function CricketCurrent({innings, name}: {innings: CricketInningsDto; nam
   </aside>;
 }
 
-export function CricketScorecards({ innings, name, teamName, correct }: {
+export function CricketScorecards({ innings, name, teams, correct }: {
   innings: CricketInningsDto[];
   name: NameFor;
-  teamName: (id: string) => string;
+  teams: [MatchDto["teamA"], MatchDto["teamB"]];
   correct?: (innings: CricketInningsDto, ball: CricketDeliveryDto) => void;
 }) {
-  return <div className="space-y-5">{innings.map(i => {
+  const [teamId, setTeamId] = useState<string>();
+  const tabId = useId();
+  const selected = teamId ?? innings[0]?.battingTeamId ?? teams[0].id;
+  const batting = innings.filter(i => i.battingTeamId === selected);
+  const bowling = innings.filter(i => i.battingTeamId !== selected);
+  const selectedIndex = teams.findIndex(team => team.id === selected);
+  return <section className="space-y-4" aria-label="Match scorecard">
+    <div role="tablist" aria-label="Teams" className="ui-tabs grid grid-cols-2">
+      {teams.map((team, index) => <button type="button" role="tab" id={`${tabId}-team-${index}`}
+        key={team.id} aria-selected={selected === team.id} aria-controls={`${tabId}-panel`}
+        tabIndex={selected === team.id ? 0 : -1} className="btn px-2"
+        onClick={() => setTeamId(team.id)} onKeyDown={event => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+          setTeamId(teams[next].id);
+          document.getElementById(`${tabId}-team-${next}`)?.focus();
+        }}>{team.name}</button>)}
+    </div>
+    <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-team-${selectedIndex}`} tabIndex={0} className="space-y-4">
+      {!batting.length && <p className="text-sm text-slate-600 dark:text-blue-200">This team has yet to bat.</p>}
+      {batting.map(i => {
     const extras = i.deliveries.reduce((total, b) => total + b.wides + b.noBalls + b.byes + b.legByes + b.penaltyRuns, 0);
     return <section key={i.id} className="space-y-3">
-      <h3 className="font-bold">{teamName(i.battingTeamId)} · Innings {i.inningsNumber} · {i.runs}/{i.wickets} ({i.overs})</h3>
-      <div className="grid min-w-0 gap-3 xl:grid-cols-2">
-        <BattingTable rows={i.batters} name={name} />
-        <BowlingTable rows={i.bowlers} name={name} />
-      </div>
+      <h3 className="font-bold">Innings {i.inningsNumber} · {i.runs}/{i.wickets} ({i.overs} overs)</h3>
+      <BattingTable rows={i.batters} name={name} deliveries={i.deliveries} />
       <p className="text-sm text-slate-700 dark:text-blue-100">Extras {extras}</p>
       <details className={`${scoringPanel} p-4`}>
         <summary className="cursor-pointer font-bold">Ball-by-ball history ({i.deliveries.length})</summary>
@@ -142,7 +168,13 @@ export function CricketScorecards({ innings, name, teamName, correct }: {
         </li>)}</ol>
       </details>
     </section>;
-  })}</div>;
+      })}
+      {bowling.filter(i => i.bowlers.length > 0).map(i => <section key={i.id} className="space-y-2">
+        {bowling.length > 1 && <h3 className="font-bold">Bowling in innings {i.inningsNumber}</h3>}
+        <BowlingTable rows={i.bowlers} name={name}/>
+      </section>)}
+    </div>
+  </section>;
 }
 
 function Table({ title, columns, children }: { title: string; columns: string[]; children: ReactNode }) {
@@ -158,17 +190,33 @@ function Table({ title, columns, children }: { title: string; columns: string[];
 }
 
 const td = "py-2";
-function PlayerCell({ id, name, link }: {id: string; name: NameFor; link?: boolean}) {
+function PlayerCell({ id, name, link, children }: {id: string; name: NameFor; link?: boolean; children?: ReactNode}) {
   return <th scope="row" className="[overflow-wrap:anywhere] py-2 pr-1 text-left font-semibold">{link
-    ? <Link className="underline decoration-blue-400/70 underline-offset-2" href={`/players#player-${id}`}>{name(id)}</Link> : name(id)}</th>;
+    ? <Link className="underline decoration-blue-400/70 underline-offset-2" href={`/players#player-${id}`}>{name(id)}</Link> : name(id)}{children}</th>;
 }
-export function BattingTable({rows, name, tournament, linkPlayers}: { rows: CricketBatterDto[]; name: NameFor; tournament?: boolean; linkPlayers?: boolean }) {
-  return <Table title={tournament ? "Tournament batting" : "Batting scorecard"} columns={tournament ? ["Batter", "R", "B", "4s", "6s", "SR"] : ["Batter", "R", "B", "4s", "6s", "SR", "Status"]}>
-    {rows.map(row => <tr key={row.playerId}>
-      <PlayerCell id={row.playerId} name={name} link={linkPlayers} />
+function dismissalLabel(ball: CricketDeliveryDto, name: NameFor) {
+  if (ball.dismissalType === "BOWLED") return `b ${name(ball.bowlerPlayerId)}`;
+  if (ball.dismissalType === "LBW") return `lbw b ${name(ball.bowlerPlayerId)}`;
+  if (ball.dismissalType === "CAUGHT" && ball.fielderPlayerId) return `c ${name(ball.fielderPlayerId)} b ${name(ball.bowlerPlayerId)}`;
+  if (ball.dismissalType === "STUMPED" && ball.fielderPlayerId) return `st ${name(ball.fielderPlayerId)} b ${name(ball.bowlerPlayerId)}`;
+  if (ball.dismissalType === "RUN_OUT" && ball.fielderPlayerId) return `Run out (${name(ball.fielderPlayerId)})`;
+  return words(ball.dismissalType || "Out");
+}
+
+export function BattingTable({rows, name, tournament, linkPlayers, deliveries}: {
+  rows: CricketBatterDto[]; name: NameFor; tournament?: boolean; linkPlayers?: boolean; deliveries?: CricketDeliveryDto[];
+}) {
+  return <Table title={tournament ? "Tournament batting" : "Batting scorecard"} columns={["Batter", "R", "B", "4s", "6s", "SR"]}>
+    {rows.map(row => {
+      const wicket = deliveries?.find(ball => ball.wicketPlayerId === row.playerId);
+      return <tr key={row.playerId}>
+      <PlayerCell id={row.playerId} name={name} link={linkPlayers}>
+        {!tournament && <span className="block font-normal text-slate-600 dark:text-blue-200">
+          {wicket ? dismissalLabel(wicket, name) : row.out ? words(row.dismissal || "Out") : "Not out"}
+        </span>}
+      </PlayerCell>
       <td className={td}>{row.runs}</td><td>{row.balls}</td><td>{row.fours}</td><td>{row.sixes}</td><td>{rate(row.strikeRate)}</td>
-      {!tournament && <td className="[overflow-wrap:anywhere]">{row.out ? words(row.dismissal || "Out") : "Not out"}</td>}
-    </tr>)}
+    </tr>;})}
   </Table>;
 }
 export function BowlingTable({rows, name, tournament, linkPlayers}: { rows: CricketBowlerDto[]; name: NameFor; tournament?: boolean; linkPlayers?: boolean }) {

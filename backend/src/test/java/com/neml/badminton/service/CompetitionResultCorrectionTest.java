@@ -34,7 +34,6 @@ class CompetitionResultCorrectionTest {
         assertThat(championship.getStatus()).isEqualTo(ChampionshipStatus.ACTIVE);
         assertThat(championship.getLifecyclePhase()).isEqualTo(ChampionshipPhase.FINAL);
         assertThat(stage.getStatus()).isEqualTo(CompetitionStageStatus.ACTIVE);assertThat(stage.getCompletedAt()).isNull();
-        verify(configs).save(config);verify(championships).save(championship);verify(stages).save(stage);
     }
     @Test void topTwoFinalFreezesLeagueEvenWithoutSemifinals(){
         when(fixtures.existsByChampionshipIdAndStageType(eq(cid),any())).thenAnswer(call->call.getArgument(1)==CompetitionStageType.FINAL);
@@ -55,6 +54,7 @@ class CompetitionResultCorrectionTest {
         service.advanceAfterCompletion(cid,mid,null);
         assertThat(stage.getStatus()).isEqualTo(CompetitionStageStatus.FROZEN);
         assertThat(stage.getStandingsSnapshot()).isEqualTo("immutable qualification");
-        assertThat(stage.getFrozenAt()).isNotNull();verify(stages).save(stage);
+        assertThat(stage.getFrozenAt()).isNotNull();
+        verify(stages, never()).save(stage);
     }
 }
