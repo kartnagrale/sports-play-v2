@@ -1,207 +1,147 @@
-
-      .overlay {
-        margin: 0;
-        position: fixed; inset: 0; z-index: 100; padding: 20px; overflow-y: auto;
-        display: grid;
-        place-items: center;
-        background: rgba(3, 7, 16, .84); backdrop-filter: blur(8px);
-        font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif;
-        color: #f5f7fb;
-      }
-      .card {
-        position: relative;
-        isolation: isolate;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        width: min(440px, 92vw);
-        height: 544px;
-        box-sizing: border-box;
-        padding: 16px 20px 20px;
-        text-align: center;
-        background: linear-gradient(150deg, #11172d 0%, #17162b 58%, #201a2a 100%);
-        border: 2px solid #c7a45c;
-        border-radius: 18px;
-        box-shadow: inset 0 0 0 5px rgba(215, 182, 112, .14), 0 18px 44px rgba(0, 0, 0, .45);
-      }
-      .card::before {
-        content: "";
-        position: absolute;
-        z-index: 1;
-        inset: 10px;
-        border: 1px solid rgba(215, 182, 112, .48);
-        border-radius: 12px;
-        pointer-events: none;
-      }
-      .closeButton {
-        position: absolute;
-        z-index: 5;
-        top: 9px;
-        right: 10px;
-        display: grid;
-        place-items: center;
-        width: 36px;
-        height: 36px;
-        padding: 0;
-        border: 1px solid rgba(255, 255, 255, .7);
-        border-radius: 50%;
-        background: rgba(0, 0, 0, .7);
-        color: white;
-        font: 25px/0.1 system-ui, sans-serif;
-        cursor: pointer;
-      }
-      .audioToggle {
-        position: absolute;
-        z-index: 5;
-        top: 9px;
-        left: 10px;
-        display: grid;
-        place-items: center;
-        width: 36px;
-        height: 36px;
-        padding: 0;
-        border: 1px solid rgba(215, 182, 112, .75);
-        border-radius: 50%;
-        background: rgba(10, 13, 25, .78);
-        color: #ffe8a3;
-        font: 20px system-ui, sans-serif;
-        cursor: pointer;
-      }
-      .celebrationLayer {
-        position: absolute;
-        z-index: 4;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-      }
-      .sold, .playerName, .team, .price { position: relative; z-index: 5; }
-      .sold {
-        margin: 2px 0 0;
-        font-size: min(9vh, 56px);
-        line-height: 1.1;
-        letter-spacing: 10px;
-        color: #ffd36a;
-      }
-      .videoWrap {
-        position: relative;
-        flex: none;
-        width: 100%;
-        height: 270px;
-        margin: 0 auto;
-        overflow: hidden;
-        border-radius: 12px;
-      }
-      .saleVideo {
-        position: relative;
-        top: 12px;
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        object-position: center top;
-        transform: scale(2.8);
-        transform-origin: center 38%;
-      }
-      .videoFade {
-        position: absolute;
-        inset: 70% 0 0;
-        background: linear-gradient(to bottom, transparent, #17162b);
-        pointer-events: none;
-      }
-      .congrats {
-        margin: 2px 0 8px;
-        padding: 4px 18px;
-        border: 1px solid rgba(232, 202, 128, .65);
-        color: #e8ca80;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 2px;
-        text-shadow: 0 0 10px rgba(232, 202, 128, .3);
-      }
-      .playerName {
-        max-width: 100%;
-        margin: 0 0 8px;
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 25px;
-        line-height: 1.1;
-        font-weight: 750;
-        letter-spacing: .3px;
-        color: #ffe8a3;
-        text-shadow: 0 0 10px rgba(255, 232, 163, .32);
-      }
-      .price {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: min(8vh, 48px);
-        line-height: 1.1;
-        font-weight: 800;
-        color: #fff3c4;
-        text-shadow: 0 0 12px rgba(255, 243, 196, .35);
-      }
-      .team {
-        margin: 2px 0 5px;
-        padding: 3px 16px;
-        border: 1px solid rgba(215, 182, 112, .7);
-        border-radius: 8px;
-        background: rgba(215, 182, 112, .14);
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 24px;
-        line-height: 1;
-        color: #fff0bf;
-        font-weight: 700;
-        letter-spacing: .6px;
-        text-shadow: 0 0 12px rgba(255, 225, 160, .55);
-      }
-      @keyframes name-arrive {
-        from { opacity: 0; transform: translateX(-24px); }
-        to { opacity: 1; transform: translateX(0); }
-      }
-      .playerName { animation: name-arrive .55s .08s both cubic-bezier(.2,.75,.25,1); }
-      .congrats { animation: name-arrive .5s .02s both cubic-bezier(.2,.75,.25,1); }
-      @keyframes sold-celebration {
-        0% { opacity: 0; transform: translateY(12px) scale(.55) rotate(-5deg); text-shadow: 0 0 0 transparent; }
-        65% { opacity: 1; transform: translateY(-3px) scale(1.12) rotate(2deg); text-shadow: 0 0 24px rgba(255, 211, 106, .85); }
-        100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); text-shadow: 0 0 12px rgba(255, 211, 106, .35); }
-      }
-      .sold { animation: sold-celebration .8s .2s both cubic-bezier(.2,.75,.25,1); }
-      @keyframes team-arrive {
-        from { opacity: 0; transform: translateX(24px); }
-        to { opacity: 1; transform: translateX(0); }
-      }
-      @keyframes price-pop {
-        0% { opacity: 0; transform: scale(.72); }
-        70% { opacity: 1; transform: scale(1.08); }
-        100% { opacity: 1; transform: scale(1); }
-      }
-      .team { animation: team-arrive .55s .42s both cubic-bezier(.2,.75,.25,1); }
-      .price { animation: price-pop .65s .58s both cubic-bezier(.2,.75,.25,1); }
-      @media (prefers-reduced-motion: reduce) {
-        .sold, .playerName, .team, .price, .congrats { animation: none; }
-      }
-
-.card { flex-shrink:0; max-width:100%; }
-.closeButton:focus-visible,.audioToggle:focus-visible {outline:3px solid #ffd36a;outline-offset:3px;}
-.playerName,.team {overflow-wrap:anywhere;}
-.playerName {max-height:56px;overflow-y:auto;}
-.team{max-width:100%;max-height:58px;overflow-y:auto;}
-@media(max-height:590px){.overlay{place-items:start center;} .card{height:auto;min-height:510px;} .videoWrap{height:230px;}}
-.audioToggle {
-  width: auto;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 20px;
-  font: 600 13px system-ui, sans-serif;
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  overflow: auto;
+  background: rgb(3 10 24 / 76%);
 }
-.mediaError {
+.card {
+  --surface: #f0faf7;
+  --ink: #0b2431;
+  --accent: #006e56;
+  --edge: #9bdcc9;
+  --control: #fff;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 56fr) minmax(0, 44fr);
+  width: 80vw;
+  min-height: 78dvh;
+  border: 1px solid var(--edge);
+  border-radius: 1.5rem;
+  background: radial-gradient(ellipse at top left, color-mix(in srgb,var(--accent) 15%, transparent), transparent 70%), var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1.25rem 4rem #0007;
+  overflow: hidden;
+}
+.card[data-theme="dark"] {
+  --surface: #071c2b;
+  --ink: #f4fbff;
+  --accent: #41e7c6;
+  --edge: #247c8b;
+  --control: #102a39;
+}
+.card[data-theme="gold"] {
+  --surface: #18130c;
+  --ink: #fff4df;
+  --accent: #ffd273;
+  --edge: #9e7136;
+  --control: #322516;
+}
+.details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(.6rem, 1.3vw, 1.5rem);
+  padding: clamp(1.4rem, 3.4vw, 5rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.details h2 {
+  font-size: clamp(2rem, 5vw, 6rem);
+  font-weight: 750;
+  line-height: 1.04;
+  letter-spacing: -.04em;
+}
+.label {
+  color: var(--accent);
+  font-size: clamp(.8rem, 1.2vw, 1.4rem);
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.price {
+  color: var(--accent);
+  font-size: clamp(2.2rem, 4.8vw, 6rem);
+  line-height: 1.12;
+  font-weight: 800;
+}
+.winner {
+  font-size: clamp(1.45rem, 2.6vw, 3.5rem);
+  font-weight: 750;
+  line-height: 1.12;
+  max-width: 100%;
+}
+.winner small {
+  display: block;
+  font-size: .52em;
+  font-weight: 550;
+  margin-bottom: .35em;
+}
+.winner > span { max-width: 100%; gap: .45em; }
+.winner > span > span:first-child {
+  width: clamp(3rem, 4.8vw, 6rem);
+  height: clamp(3rem, 4.8vw, 6rem);
+  font-size: .6em;
+}
+.media {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 82%, #138a9d 0%, transparent 52%),
+    radial-gradient(ellipse at 90% 0%, #403995 0%, transparent 65%),
+    linear-gradient(155deg, #083b4c, #12204b 65%, #073141);
+}
+.card[data-theme="dark"] .media {
+  background: radial-gradient(ellipse at 50% 78%, #085964, transparent 60%), linear-gradient(155deg, #192454, #061526);
+}
+.card[data-theme="gold"] .media {
+  background: radial-gradient(ellipse at 50% 78%, #744207, transparent 63%), linear-gradient(155deg, #26190c, #130f09);
+}
+.video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; }
+.audio, .error {
   position: absolute;
-  top: 52px;
-  left: 12px;
-  right: 12px;
-  z-index: 6;
-  background: #11172d;
-  color: #fff0bf;
-  padding: 6px 10px;
-  border-radius: 8px;
-  font: 500 13px system-ui, sans-serif;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 1rem;
+  white-space: nowrap;
+  z-index: 3;
+}
+.error { bottom: 4rem; background: #081525cc; padding: .4rem; }
+.fireworks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.popper {
+  position: absolute;
+  bottom: .25rem;
+  left: .25rem;
+  font-size: clamp(1.6rem, 3vw, 4rem);
+  z-index: 2;
+  pointer-events: none;
+}
+.popper + .popper { left: auto; right: .25rem; transform: scaleX(-1); }
+.close, .audio {
+  border: 1px solid var(--edge);
+  border-radius: .65rem;
+  background: var(--control);
+  color: var(--ink);
+  font-weight: 650;
+}
+.close {
+  position: absolute;
+  z-index: 4;
+  inset: .65rem .65rem auto auto;
+  width: 2.3rem;
+  height: 2.3rem;
+  font-size: 1.45rem;
+}
+.audio { padding: .45rem .9rem; }
+.error { font-size: .85rem; color: #fff; text-align: center; }
+@media (max-width: 680px) and (orientation: portrait) {
+  .card { width: min(94vw, 32rem); min-height: auto; grid-template-columns: 1fr; }
+  .details { padding: 1.4rem 2.8rem 1.4rem 1.4rem; }
+  .media { height: 42dvh; }
+  .details > span:first-child { width: 4rem; height: 4rem; font-size: 1.45rem; }
 }

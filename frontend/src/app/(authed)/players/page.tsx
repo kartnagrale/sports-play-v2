@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamName } from "@/components/TeamLogo";
 import { useCallback, useEffect, useState } from "react";
 import { api, PlayerDto } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -126,7 +127,7 @@ if(!signal?.aborted&&useChampionship.getState().active?.id===championshipId){set
                     </span>
                   </td>
                   <td className="p-4 text-white/60">
-                    {p.teamName || "—"}
+                    {p.teamName ? <TeamName team={{id:p.teamId ?? undefined,name:p.teamName}}/> : "—"}
                   </td>
                   {isAdmin && (
                     <td className="p-4 text-right">

@@ -151,7 +151,7 @@ export interface TeamDto {
   id: string;
   name: string;
   shortCode: string;
-  logoUrl: string;
+  logoUrl: string | null;
   primaryColor: string;
   purseTotal: number;
   purseRemaining: number;

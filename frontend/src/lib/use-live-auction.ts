@@ -53,6 +53,9 @@ export function useLiveAuction(championshipId?: string, auctionId?: string | nul
       if (event.type === "STATE") {
         if (!model.ready) { if (!buffered || event.data.revision > buffered.revision) buffered = event.data; }
         else apply(event.data);
+      } else if (event.type === "TEAM_LOGO_UPDATED") {
+        window.dispatchEvent(new Event("team-logo-changed"));
+        if (connected && model.ready) void reconcile(true);
       } else if (event.type === "PLAYER_PHOTO_UPDATED" && connected && model.ready) void reconcile(false,true);
       else if (event.type === "PLAYER_SOLD" && connected && model.sale(event.data)) setSale(event.data);
       else if (event.type === "MAXIMUM_BID_DRAW" && connected && model.ready) {

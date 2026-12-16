@@ -15,7 +15,9 @@ public class PlayerImageProcessor {
  private final long maxBytes,maxPixels;private final int maxDimension;
  public PlayerImageProcessor(@Value("${app.players.photo.max-bytes:5242880}") long maxBytes,
    @Value("${app.players.photo.max-dimension:4096}") int maxDimension,@Value("${app.players.photo.max-pixels:12000000}") long maxPixels){this.maxBytes=maxBytes;this.maxDimension=maxDimension;this.maxPixels=maxPixels;}
- public byte[] normalize(MultipartFile file){
+ public byte[] normalize(MultipartFile file){return normalize(file,false);}
+ public byte[] normalizeLogo(MultipartFile file){return normalize(file,true);}
+ private byte[] normalize(MultipartFile file,boolean logo){
   if(file.isEmpty()||file.getSize()>maxBytes)throw bad("Select a non-empty JPEG or PNG up to 5 MB");
   try(var input=file.getInputStream();var bounded=new ByteArrayOutputStream()){
    byte[] buffer=new byte[8192];int n;long size=0;while((n=input.read(buffer))!=-1){size+=n;if(size>maxBytes)throw bad("Photo exceeds the file size limit");bounded.write(buffer,0,n);}
@@ -27,7 +29,12 @@ public class PlayerImageProcessor {
      if(width<1||height<1||width>maxDimension||height>maxDimension||(long)width*height>maxPixels)throw bad("Photo dimensions exceed the limit (4096 per side, 12 megapixels)");
      BufferedImage source=reader.read(0);if(source==null)throw bad("Image could not be decoded");
      BufferedImage normalized=new BufferedImage(512,512,BufferedImage.TYPE_INT_RGB);Graphics2D g=normalized.createGraphics();
-     try{g.setColor(Color.WHITE);g.fillRect(0,0,512,512);g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);int side=Math.min(width,height),x=(width-side)/2,y=(height-side)/2;g.drawImage(source,0,0,512,512,x,y,x+side,y+side,null);}finally{g.dispose();source.flush();}
+     try{g.setColor(Color.WHITE);g.fillRect(0,0,512,512);g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);if(logo){
+       double scale=512.0/Math.max(width,height);
+       int w=Math.max(1,(int)Math.round(width*scale)),h=Math.max(1,(int)Math.round(height*scale));
+       g.drawImage(source,(512-w)/2,(512-h)/2,w,h,null);
+     }else{
+       int side=Math.min(width,height),x=(width-side)/2,y=(height-side)/2;g.drawImage(source,0,0,512,512,x,y,x+side,y+side,null);}}finally{g.dispose();source.flush();}
      // Write only fresh pixels: no source EXIF, comments, profiles, paths or appended data survive.
      try(var output=new ByteArrayOutputStream();var imageOutput=new MemoryCacheImageOutputStream(output)){
       var writer=ImageIO.getImageWritersByFormatName("jpeg").next();

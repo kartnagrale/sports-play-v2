@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo, TeamName } from "@/components/TeamLogo";
 import Link from "next/link";
 import { AuctionStateDto } from "@/lib/api";
 import { rankTeams } from "@/lib/auction-live";
@@ -9,13 +10,10 @@ import styles from "./ViewerAuctionBoard.module.css";
 export const auctionMoney = (amount: number) => `₹${Number(amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("");
 
-const themeLabels = { light: "Light", dark: "Dark", gold: "Gold & Black" } as const;
-export type ViewerTheme = keyof typeof themeLabels;
-
-export default function ViewerAuctionBoard({ state, secondsLeft, flash, theme, onThemeChange, epoch }: {
+export default function ViewerAuctionBoard({ state, secondsLeft, flash, tools, epoch }: {
   state: AuctionStateDto; secondsLeft: number | null; flash: boolean;
   epoch: number;
-  theme: ViewerTheme; onThemeChange: (theme: ViewerTheme) => void;
+  tools: React.ReactNode;
 }) {
   const current = state.currentPlayer;
   const highest = state.highestBid;
@@ -26,21 +24,15 @@ export default function ViewerAuctionBoard({ state, secondsLeft, flash, theme, o
   const displayedPrice = highest?.amount ?? Math.max(Number(current?.basePrice ?? 0), Number(state.minimumBid ?? 0));
   const status = { NOT_STARTED: "Ready", RUNNING: "Live", PAUSED: "Paused", COMPLETED: "Complete" }[state.status];
 
-  return <div className={styles.board} data-testid="viewer-auction-board" data-theme={theme}>
-    <div className={styles.themePicker}>
-      <label htmlFor="viewer-auction-theme">Viewer theme</label>
-      <select id="viewer-auction-theme" value={theme}
-        onChange={event => onThemeChange(event.target.value as ViewerTheme)}>
-        {Object.entries(themeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-    </div>
+  return <div className={styles.board} data-testid="viewer-auction-board" data-theme="gold">
+    <div className={styles.themePicker}>{tools}</div>
     <section className={styles.panel} aria-labelledby="viewer-leaderboard-title">
       <header className={styles.header}><h2 id="viewer-leaderboard-title">Bidding leaderboard</h2><span>{biddingCount} bidding</span></header>
       <p className={styles.description}>Each team’s highest valid bid. No-bid teams follow below.</p>
       <ReorderGroup key={`${current?.id ?? "waiting"}:${epoch}`} revision={teamOrder}
         className={styles.rows} data-testid="viewer-bid-leaderboard">
         {teams.map(({ team, bid }) => <div key={team.id} data-motion-id={team.id} className={`${styles.bidRow} ${highest?.teamId === team.id ? styles.leading : ""}`}>
-          <div className={styles.monogram} aria-hidden="true">{initials(team.name)}</div>
+          {team.logoUrl ? <TeamLogo team={team} size="md"/> : <div className={styles.monogram} aria-hidden="true">{initials(team.name)}</div>}
           <div className={styles.teamIdentity}><h3>{team.name}</h3><p>{bid !== undefined ? (highest?.teamId === team.id ? "Leading bid" : "Highest confirmed bid") : "No bid for this player"}</p></div>
           <strong className={styles.teamBid}>{bid !== undefined ? auctionMoney(bid.amount) : "–"}</strong>
         </div>)}
@@ -84,7 +76,7 @@ export default function ViewerAuctionBoard({ state, secondsLeft, flash, theme, o
             : menNeeded ? `Needs ${menNeeded} ${menNeeded === 1 ? "man" : "men"}`
             : slots > 0 ? "Quota met" : "Squad full";
           return <div key={team.id} className={styles.purseRow} data-testid={`purse-card-${team.shortCode}`}>
-            <h3>{team.name}</h3><strong>{auctionMoney(team.purseRemaining)}</strong>
+            <h3>{team.logoUrl ? <TeamName team={team}/> : team.name}</h3><strong>{auctionMoney(team.purseRemaining)}</strong>
             <p>{team.totalPlayers}/{state.maxSquadSize} players
               {state.starPlayerLimit != null && <span className={styles.starCount}>{eligibility?.starPlayers ?? 0}/{state.starPlayerLimit} stars</span>}
             </p><span title={reason ?? undefined} className={`${styles.quota} ${blocked ? styles.blocked : ""}`}>{note}</span>

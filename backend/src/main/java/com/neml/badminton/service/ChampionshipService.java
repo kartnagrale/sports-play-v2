@@ -218,6 +218,9 @@ public class ChampionshipService {
         TournamentSettings config = settings.findByChampionshipId(championshipId).orElseThrow(() -> notFound("Tournament settings"));
         User captain = users.save(User.builder().email(email).passwordHash(encoder.encode(UUID.randomUUID().toString())).accountEnabled(false)
                 .fullName(req.captainFullName().trim()).role(Role.USER).build());
+        if (req.logoUrl() != null && req.logoUrl().startsWith("/championships/")) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Upload a team logo separately");
+        }
         Team team = teams.save(Team.builder().championship(championship).name(req.teamName().trim())
                 .shortCode(req.shortCode().trim().toUpperCase(Locale.ROOT)).logoUrl(req.logoUrl())
                 .primaryColor(blank(req.primaryColor()) ? "#7CFF6B" : req.primaryColor())

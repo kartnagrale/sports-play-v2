@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo, TeamName } from "@/components/TeamLogo";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   api,
@@ -1963,13 +1964,13 @@ function Fixture({ fixture }: { fixture: MatchDto }) {
         </span>
       </div>
       <div className="h-heading mt-4 flex items-center justify-between gap-3">
-        <span>{fixture.teamA.shortCode}</span>
+        <span><TeamLogo team={fixture.teamA}/> {fixture.teamA.shortCode}</span>
         <span className="text-white/25">
           {fixture.status === "COMPLETED"
             ? `${fixture.teamAFormatWins} – ${fixture.teamBFormatWins}`
             : "vs"}
         </span>
-        <span>{fixture.teamB.shortCode}</span>
+        <span><TeamLogo team={fixture.teamB}/> {fixture.teamB.shortCode}</span>
       </div>
       <div className="mt-4 flex flex-wrap gap-3 text-xs text-white/40">
         <span className="flex items-center gap-1">
@@ -2002,7 +2003,7 @@ function BracketMatch({
             key={team.id}
             className={`flex justify-between rounded-lg border px-3 py-2 ${fixture.winner?.id === team.id ? "border-primary/40 bg-primary/10" : "border-white/10"}`}
           >
-            <span>{team.name}</span>
+            <span><TeamName team={team}/></span>
             {fixture.winner?.id === team.id && (
               <Trophy size={15} className="text-primary" />
             )}

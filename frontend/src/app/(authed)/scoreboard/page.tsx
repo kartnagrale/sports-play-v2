@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo } from "@/components/TeamLogo";
 import { useState } from "react";
 import { CompetitionConfigurationDto, StandingDto } from "@/lib/api";
 import { CricketPointsTable } from "@/components/CricketRoom";
@@ -89,10 +90,7 @@ export default function ScoreboardPage() {
                 </td>
                 <td className="py-4 pr-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg flex items-center justify-center h-heading font-bold text-xs"
-                         style={{ background: r.team.primaryColor + "22", color: r.team.primaryColor, border: `1px solid ${r.team.primaryColor}55` }}>
-                      {r.team.shortCode}
-                    </div>
+                    <TeamLogo team={r.team}/>
                     <div>
                       <div className="h-heading text-base">{r.team.name}</div>
                       {r.rank === 1 && (

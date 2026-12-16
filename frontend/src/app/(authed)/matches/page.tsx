@@ -1,4 +1,5 @@
 "use client";
+import { TeamLogo, TeamName } from "@/components/TeamLogo";
 import { Dialog } from "@/components/ui/Dialog";
 
 
@@ -170,10 +171,7 @@ function MatchStatusChip({ status }: { status: string }) {
 function TeamBadge({ team }: { team: MatchDto["teamA"] }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span className="w-6 h-6 rounded flex items-center justify-center h-heading text-[10px] font-bold"
-            style={{ background: team.primaryColor + "22", color: team.primaryColor, border: `1px solid ${team.primaryColor}55` }}>
-        {team.shortCode}
-      </span>
+      <TeamLogo team={team}/>
       <span className="text-sm">{team.name}</span>
     </span>
   );
@@ -186,9 +184,9 @@ function MatchHeader({ match, isAdmin, onDelete }: { match: MatchDto; isAdmin: b
         <div>
           <div className="label-cap">Match #{match.matchNumber}</div>
           <div className="h-heading text-3xl mt-1 flex items-center gap-3 flex-wrap">
-            {match.teamA.name}
+            <TeamName team={match.teamA}/>
             <span className="text-white/30 text-xl">vs</span>
-            {match.teamB.name}
+            <TeamName team={match.teamB}/>
           </div>
           {match.venue && <div className="text-white/50 text-sm mt-1 flex items-center gap-1"><Calendar size={12} /> {match.venue}</div>}
         </div>
@@ -294,13 +292,13 @@ function FormatCard({ match, format, players, isAdmin, onChange }: {
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm">
         <div className="border border-white/10 rounded-lg p-3">
-          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamA.primaryColor }}>{match.teamA.shortCode}</div>
+          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamA.primaryColor }}><TeamLogo team={match.teamA}/> {match.teamA.shortCode}</div>
           {format.sideAPlayers.length > 0 ? format.sideAPlayers.map((p) => (
             <div key={p.id} className="text-white/80 text-xs" data-testid={`p-a-${p.id}`}>{p.fullName}</div>
           )) : <div className="text-white/30 text-xs italic">— not assigned —</div>}
         </div>
         <div className="border border-white/10 rounded-lg p-3">
-          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamB.primaryColor }}>{match.teamB.shortCode}</div>
+          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamB.primaryColor }}><TeamLogo team={match.teamB}/> {match.teamB.shortCode}</div>
           {format.sideBPlayers.length > 0 ? format.sideBPlayers.map((p) => (
             <div key={p.id} className="text-white/80 text-xs" data-testid={`p-b-${p.id}`}>{p.fullName}</div>
           )) : <div className="text-white/30 text-xs italic">— not assigned —</div>}
@@ -339,7 +337,7 @@ function FormatCard({ match, format, players, isAdmin, onChange }: {
           <div className="flex items-center justify-center gap-6 sm:gap-12 mb-8">
             {/* Team A */}
             <div className="flex flex-col items-center">
-              <div className="label-cap mb-4 text-base" style={{ color: match.teamA.primaryColor }}>{match.teamA.shortCode}</div>
+              <div className="label-cap mb-4 text-base" style={{ color: match.teamA.primaryColor }}><TeamLogo team={match.teamA}/> {match.teamA.shortCode}</div>
               <div className="flex items-center gap-3 sm:gap-5">
                 <button
                   className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10 transition-colors text-white/70 hover:text-white"
@@ -361,7 +359,7 @@ function FormatCard({ match, format, players, isAdmin, onChange }: {
 
             {/* Team B */}
             <div className="flex flex-col items-center">
-              <div className="label-cap mb-4 text-base" style={{ color: match.teamB.primaryColor }}>{match.teamB.shortCode}</div>
+              <div className="label-cap mb-4 text-base" style={{ color: match.teamB.primaryColor }}><TeamLogo team={match.teamB}/> {match.teamB.shortCode}</div>
               <div className="flex items-center gap-3 sm:gap-5">
                 <button
                   className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10 transition-colors text-white/70 hover:text-white"

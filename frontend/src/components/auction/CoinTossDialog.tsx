@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamName } from "@/components/TeamLogo";
 import { useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { TeamDto } from "@/lib/api";
@@ -28,7 +29,7 @@ export default function CoinTossDialog({ teams, onClose, onToss }: Props) {
                 className="w-4 h-4 accent-primary"
                 data-testid={`toss-check-${t.shortCode}`}
               />
-              <span>{t.name}</span>
+              <span><TeamName team={t}/></span>
             </label>
           ))}
         </div>

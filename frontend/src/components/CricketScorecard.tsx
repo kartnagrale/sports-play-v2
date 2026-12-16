@@ -1,3 +1,4 @@
+import { TeamLogo, TeamName } from "@/components/TeamLogo";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 import type { CricketBatterDto, CricketBowlerDto, CricketDeliveryDto, CricketInningsDto, CricketMatchStateDto, MatchDto } from "@/lib/api";
@@ -10,10 +11,7 @@ export const words = (value: string) => value.toLowerCase().replaceAll("_", " ")
 
 function Team({team, batting}: { team: MatchDto["teamA"]; batting: boolean }) {
   return <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:text-left">
-    {team.logoUrl ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={team.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-contain sm:h-14 sm:w-14" />
-    ) : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-slate-300 bg-[#fff]/75 dark:border-slate-400/50 dark:bg-black/25 text-xs font-black sm:h-14 sm:w-14 sm:text-sm">{team.shortCode}</span>}
+    <TeamLogo team={team} size="md"/>
     <div className="min-w-0 break-words text-sm font-bold leading-tight sm:text-lg">
       {team.name}{batting && <span className="mt-1 block text-[11px] font-medium text-slate-700 dark:text-blue-100">Batting</span>}
     </div>
@@ -150,7 +148,7 @@ export function CricketScorecards({ innings, name, teams, correct }: {
           const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
           setTeamId(teams[next].id);
           document.getElementById(`${tabId}-team-${next}`)?.focus();
-        }}>{team.name}</button>)}
+        }}><TeamName team={team}/></button>)}
     </div>
     <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-team-${selectedIndex}`} tabIndex={0} className="space-y-4">
       {!batting.length && <p className="text-sm text-slate-600 dark:text-blue-200">This team has yet to bat.</p>}

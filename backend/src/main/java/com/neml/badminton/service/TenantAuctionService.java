@@ -232,14 +232,24 @@ public class TenantAuctionService {
         validateBid(cid, s, t, p, b.getAmount());
         p.setTeam(t);p.setSoldPrice(b.getAmount());p.setStatus(PlayerStatus.SOLD);players.save(p);t.setPurseRemaining(t.getPurseRemaining().subtract(b.getAmount()));
         if(p.getGender()==Gender.MALE)t.setMaleCount(n(t.getMaleCount())+1);else t.setFemaleCount(n(t.getFemaleCount())+1);teams.save(t);s.setCurrentPlayer(null);states.save(s);
-        advanceLocked(a,s);states.flush();
         BigDecimal ceiling = ruleEvaluator.rules(cid).maximumBid();
         boolean atMaximumPrice = ceiling != null && b.getAmount().compareTo(ceiling) == 0;
+        int clip = Integer.parseUnsignedInt(b.getId().toString().substring(0, 8), 16);
+        int clipNumber = Integer.remainderUnsigned(clip, 6) + 1;
+        if (atMaximumPrice) {
+            // No current player plus a deadline represents the wait after a sale.
+            // Use the longest shipped clip (19.562 seconds), plus time to receive it.
+            s.setBidDeadline(Instant.now().plusSeconds(23));
+            save(a, s);
+        } else {
+            advanceLocked(a, s);
+        }
+        states.flush();
         broadcaster.broadcastEvent(cid, a.getId(), "PLAYER_SOLD", Map.of(
                 "saleId", b.getId(), "playerId", p.getId(), "teamId", t.getId(),
                 "player", p.getFullName(), "teamName", t.getName(), "amount", b.getAmount(),
                 "revision", s.getVersion(), "photoUrl", Optional.ofNullable(PlayerDto.photoUrl(p)).orElse(""),
-                "atMaximumPrice", atMaximumPrice));
+                "atMaximumPrice", atMaximumPrice, "clipNumber", clipNumber));
     }
     @Transactional public AuctionStateDto unsold(UUID cid,UUID aid){squadConfirmations.assertRosterMutable(cid);Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);requireNoMaximumRound(s);unsoldLocked(cid,a,s);return publish(cid,aid,snapshot(cid,a,s));}
     private void unsoldLocked(UUID cid,Auction a,AuctionState s){
@@ -295,9 +305,15 @@ public class TenantAuctionService {
     @Scheduled(fixedDelay=1000L) public void timerSweep(){for(UUID id:states.findExpiredStateIds(Instant.now())){try{transactions.executeWithoutResult(x->processExpired(id));}catch(Exception ex){log.error("Unable to process expired auction state {}",id,ex);}}}
     private void processExpired(UUID id){UUID cidForLock=states.findChampionshipId(id).orElse(null);if(cidForLock==null)return;
         championships.findByIdForUpdate(cidForLock).orElseThrow();
-        AuctionState s=states.findByIdForUpdate(id).orElse(null);if(s==null||s.getStatus()!=AuctionStatus.RUNNING||s.getCurrentPlayer()==null||s.getBidDeadline()==null||Instant.now().isBefore(s.getBidDeadline()))return;
+        AuctionState s=states.findByIdForUpdate(id).orElse(null);if (s == null || s.getBidDeadline() == null || Instant.now().isBefore(s.getBidDeadline())) return;
         Auction a = s.getAuction();
         UUID cid = s.getChampionship().getId();
+        if (s.getCurrentPlayer() == null) {
+            advanceLocked(a, s);
+            publish(cid, a.getId(), snapshot(cid, a, s));
+            return;
+        }
+        if (s.getStatus() != AuctionStatus.RUNNING) return;
         AuctionRound round = round(s);
         if (round.tied()) s.setBidDeadline(null);
         else if (round.highest() != null) sellLocked(cid, a, s, round.highest());
@@ -377,7 +393,14 @@ public class TenantAuctionService {
         else s.setBidDeadline(null);
     }
     private void save(Auction a,AuctionState s){auctions.save(a);states.save(s);}private Auction auction(UUID cid,UUID aid){return auctions.findByIdAndChampionshipId(aid,cid).orElseThrow(()->notFound("Auction"));}
-    private AuctionState locked(UUID cid,UUID aid){championships.findByIdForUpdate(cid).orElseThrow(()->notFound("Championship"));return states.findByAuctionIdForUpdate(aid,cid).orElseThrow(()->notFound("Auction state"));}
+    private AuctionState locked(UUID cid, UUID aid) {
+        championships.findByIdForUpdate(cid).orElseThrow(() -> notFound("Championship"));
+        AuctionState state = states.findByAuctionIdForUpdate(aid, cid).orElseThrow(() -> notFound("Auction state"));
+        if (state.getCurrentPlayer() == null && state.getBidDeadline() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Wait for the sale celebration to finish");
+        }
+        return state;
+    }
     private TournamentSettings config(UUID cid){return settings.findByChampionshipId(cid).orElseThrow(()->notFound("Tournament settings"));}private Bid highest(UUID cid,UUID aid,Player p){return bids.findFirstByAuctionIdAndChampionshipIdAndPlayerAndActiveTrueOrderBySequenceNoDesc(aid,cid,p).orElseThrow(()->notFound("Active bid"));}
     private AuctionStateDto publish(UUID cid,UUID aid,AuctionStateDto dto){broadcaster.broadcastState(cid,aid,dto);return dto;}private int n(Integer v){return v==null?0:v;}private void bad(String m){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,m);}private ResponseStatusException notFound(String v){return new ResponseStatusException(HttpStatus.NOT_FOUND,v+" not found");}
 }

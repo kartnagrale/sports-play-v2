@@ -26,6 +26,6 @@ public interface AuctionStateRepository extends JpaRepository<AuctionState, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from AuctionState s where s.id = :id")
     Optional<AuctionState> findByIdForUpdate(@Param("id") UUID id);
-    @Query("select s.id from AuctionState s where s.status = com.neml.badminton.entity.AuctionStatus.RUNNING and s.currentPlayer is not null and s.bidDeadline <= :now")
+    @Query("select s.id from AuctionState s where s.bidDeadline <= :now and (s.status = com.neml.badminton.entity.AuctionStatus.RUNNING or s.currentPlayer is null)")
     List<UUID> findExpiredStateIds(@Param("now") Instant now);
 }

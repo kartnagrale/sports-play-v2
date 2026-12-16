@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo } from "@/components/TeamLogo";
 import Link from "next/link";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {RotateCcw} from "lucide-react";
@@ -312,7 +313,7 @@ export function CricketMatchPanel({championshipId, match, players, canManage, co
         <button className="btn btn-ghost" disabled={Boolean(busy || retry)} onClick={() => endMatch("NO_RESULT")}>End match as no result</button>}
       {config.administrativeResultOverrideAllowed && state.resultText?.includes("administrative decision required") &&
         <>{[match.teamA,match.teamB].map(team => <button key={team.id} className="btn btn-ghost" disabled={Boolean(busy || retry)}
-          onClick={() => endMatch("TEAM_WIN",team.id)}>Award win to {team.shortCode}</button>)}
+          onClick={() => endMatch("TEAM_WIN",team.id)}><TeamLogo team={team}/> Award win to {team.shortCode}</button>)}
         {match.stageType === "LEAGUE" && <button className="btn btn-ghost" onClick={() => endMatch("TIE")}>Record tie</button>}</>}
     </div>}
     {state && (state.status === "COMPLETED" || canManage && state.resultPending) && (state.awards.length > 0 || state.resultPending) &&

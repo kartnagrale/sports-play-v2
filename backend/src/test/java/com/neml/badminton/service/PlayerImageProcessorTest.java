@@ -16,6 +16,17 @@ class PlayerImageProcessorTest {
   var img=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);var g=img.createGraphics();g.setColor(color);g.fillRect(0,0,width,height);g.setColor(Color.WHITE);g.fillOval(width/4,height/8,width/2,height/2);g.fillOval(width/8,height/2,width*3/4,height/2);g.dispose();try(var out=new ByteArrayOutputStream()){ImageIO.write(img,format,out);return out.toByteArray();}finally{img.flush();}
  }
  static MockMultipartFile file(byte[] content){return new MockMultipartFile("file","../../camera.jpg","image/jpeg",content);}
+ @Test void fitsWideTeamLogosWithoutCroppingAndRejectsInvalidFiles() throws Exception {
+  byte[] logo = processor.normalizeLogo(file(image("png", 640, 320, Color.BLUE)));
+  var decoded = ImageIO.read(new ByteArrayInputStream(logo));
+  assertThat(decoded.getWidth()).isEqualTo(512);
+  assertThat(decoded.getHeight()).isEqualTo(512);
+  // The 2:1 logo is centred with white margins above and below.
+  assertThat(new Color(decoded.getRGB(16, 64)).getRed()).isGreaterThan(245);
+  assertThat(new Color(decoded.getRGB(16, 256)).getRed()).isLessThan(10);
+  assertThat(new Color(decoded.getRGB(496, 256)).getRed()).isLessThan(10);
+  assertThatThrownBy(() -> processor.normalizeLogo(file("<svg/>".getBytes()))).hasMessageContaining("Invalid image");
+ }
  @Test void decodesNormalizesCropsAndStripsTrailingPrivateMetadata()throws Exception{
   for(String format:java.util.List.of("jpg","png")){
    byte[] source=image(format,640,480,Color.BLUE),marker="LOCATION-SECRET-METADATA".getBytes(java.nio.charset.StandardCharsets.US_ASCII);var joined=new ByteArrayOutputStream();joined.write(source);joined.write(marker);

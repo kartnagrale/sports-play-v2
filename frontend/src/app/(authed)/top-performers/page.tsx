@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo } from "@/components/TeamLogo";
 import { PlayerIdentity } from "@/components/players/PlayerAvatar";
 import { useEffect, useState } from "react";
 import { api, TopPerformerDto } from "@/lib/api";
@@ -58,7 +59,7 @@ export default function TopPerformersPage() {
                       <div className="label-cap text-[9px] text-white/40">{r.player.gender}</div>
                     </td>
                     <td className="py-3 pr-4">
-                      <span className="chip" style={{ borderColor: r.team.primaryColor + "55", color: r.team.primaryColor }}>{r.team.shortCode}</span>
+                      <span className="chip" style={{ borderColor: r.team.primaryColor + "55", color: r.team.primaryColor }}><TeamLogo team={r.team}/> {r.team.shortCode}</span>
                     </td>
                     <td className="py-3 pr-4 text-center text-white/70">{r.matchesPlayed}</td>
                     <td className="py-3 pr-4 text-center h-heading text-primary">{r.wins}</td>
@@ -97,7 +98,7 @@ function MiniList({ title, rows, valueLabel, value }: { title: string; rows: Top
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-5 label-cap text-white/40 text-[10px]">#{i + 1}</span>
               <PlayerIdentity name={r.player.fullName} imageUrl={r.player.photoUrl} />
-              <span className="chip text-[9px]" style={{ borderColor: r.team.primaryColor + "55", color: r.team.primaryColor }}>{r.team.shortCode}</span>
+              <span className="chip text-[9px]" style={{ borderColor: r.team.primaryColor + "55", color: r.team.primaryColor }}><TeamLogo team={r.team}/> {r.team.shortCode}</span>
             </div>
             <div className="h-heading text-primary">{value(r)}</div>
           </div>

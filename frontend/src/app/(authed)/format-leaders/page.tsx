@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo, TeamName } from "@/components/TeamLogo";
 import { useEffect, useState } from "react";
 import { api, FormatLeaderDto, FORMAT_LABEL, FORMAT_SHORT } from "@/lib/api";
 import { Trophy } from "lucide-react";
@@ -33,7 +34,7 @@ export default function FormatLeadersPage() {
                 <div className="flex items-center gap-3 mt-1">
                   <div className="w-11 h-11 rounded-lg flex items-center justify-center h-heading font-bold"
                        style={{ background: l.leadingTeam.primaryColor + "22", color: l.leadingTeam.primaryColor, border: `1px solid ${l.leadingTeam.primaryColor}55` }}>
-                    {l.leadingTeam.shortCode}
+                    <TeamLogo team={l.leadingTeam}/> {l.leadingTeam.shortCode}
                   </div>
                   <div>
                     <div className="h-heading text-lg">{l.leadingTeam.name}</div>
@@ -50,7 +51,7 @@ export default function FormatLeadersPage() {
                 <div key={t.team.id} className="flex items-center justify-between text-xs">
                   <span className="flex items-center gap-2">
                     <span className="w-1 h-4 rounded" style={{ background: t.team.primaryColor }} />
-                    {t.team.shortCode} — {t.team.name}
+                    <TeamName team={t.team}/>
                   </span>
                   <span className="h-heading">{t.wins}</span>
                 </div>

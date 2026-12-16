@@ -452,3 +452,30 @@
   .cricket-celebration-hero { text-shadow: none; }
   .cricket-celebration-title { text-shadow: .025em .045em var(--edge); }
 }
+
+.viewer-tools {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end;
+  gap:.625rem; font-size:.875rem; font-weight:500;
+}
+.viewer-tools select, .viewer-tools button {
+  display:inline-flex; align-items:center; gap:.5rem; min-height:42px;
+  border-radius:.625rem; border:1px solid var(--badge-edge,var(--color-border));
+  padding:.5rem .875rem; background:var(--panel-bg,var(--color-surface)); color:inherit;
+}
+.viewer-tools button:hover { border-color:var(--gold,var(--color-primary)); }
+.auction-expanded, .auction-expanded body { overflow:hidden; }
+.auction-expanded .app-shell:has(.viewer-stage) .desktop-sidebar,
+.auction-expanded .app-shell:has(.viewer-stage) .workspace-header,
+.auction-expanded .app-shell:has(.viewer-stage) .skip-link { display:none; }
+.auction-expanded .viewer-stage {
+  position:fixed; inset:0; overflow:auto; z-index:90; background:var(--color-bg);
+  max-width:none; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.viewer-stage .player-spotlight {
+  background: radial-gradient(ellipse at top right, color-mix(in srgb,var(--color-primary) 12%,transparent),transparent 65%),var(--color-surface);
+}
+@media(max-width:520px) {
+  .viewer-tools label { position:absolute; clip-path:inset(50%); }
+  .viewer-tools { justify-content:space-between; width:100%; }
+  .viewer-tools select,.viewer-tools button { padding:.5rem; font-size:.8rem; }
+}

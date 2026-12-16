@@ -19,43 +19,6 @@
   --warn: #ffad70;
   --warn-ink: #21180e;
 }
-.board[data-theme="dark"] {
-  --board-bg: #07111e;
-  --panel-bg: #101d30;
-  --row-bg: #182a42;
-  --spotlight-center: #1c385b;
-  --spotlight-edge: #0d1b2e;
-  --price-bg: #081524;
-  --ink: #f4f6ff;
-  --muted: #afbdd2;
-  --gold: #a7d8ff;
-  --accent: #80baf1;
-  --accent-ink: #081524;
-  --edge: #2a415f;
-  --badge-edge: #5a769b;
-  --badge-ink: #c9d7ec;
-  --avatar-edge: #c4e5ff;
-}
-.board[data-theme="light"] {
-  color-scheme: light;
-  --board-bg: #eaf0f8;
-  --panel-bg: #fff;
-  --row-bg: #f1f6fc;
-  --spotlight-center: #fff;
-  --spotlight-edge: #eef4fb;
-  --price-bg: #f7faff;
-  --ink: #172941;
-  --muted: #415771;
-  --gold: #174b86;
-  --accent: #2c64a1;
-  --accent-ink: #fff;
-  --edge: #aebfd5;
-  --badge-edge: #8096b1;
-  --badge-ink: #243d59;
-  --avatar-edge: #c4dbf4;
-  --warn: #9b3e10;
-  --warn-ink: #fff;
-}
 .themePicker {
   grid-column: 1 / -1;
   display: flex;
