@@ -10,4 +10,4 @@ For the current laptop deployment, use the [PlayArc local setup guide](docs/play
 
 **CVE-2026-47890 and CVE-2026-47884 remain unresolved production security blockers.** Local-demo publication does not grant production release approval. The [Phase 7 security decision](docs/phase-7/SECURITY-DECISION.md) and [PlayArc deployment report](docs/playarc/DEPLOYMENT-STATUS.md) retain the outstanding findings and operations limits.
 
-For an existing database, apply [the cricket scoring migration](docs/sql/2026-12-13-cricket-scoring.sql) before starting the updated backend. Deploy the backend and frontend together to enable delivery version checks and result confirmation.
+For an existing database, apply [the cricket scoring migration](docs/sql/2026-12-13-cricket-scoring.sql) and [the auction celebration migration](docs/sql/2026-12-17-cat-celebration.sql) before starting the updated backend. Deploy the backend and frontend together to enable delivery version checks and result confirmation.

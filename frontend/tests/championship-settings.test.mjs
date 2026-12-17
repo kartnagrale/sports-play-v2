@@ -16,3 +16,10 @@ test('negative, nonfinite, too precise and missing values fail before serializat
   for(const purseLimit of [-1,NaN,Infinity,'',0,1.001])assert.throws(()=>settingsRequest({...form,purseLimit}));
   assert.equal(settingsRequest({...form,purseLimit:100000.50}).purseLimit,100000.50);
 });
+
+test('cat celebration is disabled by default and requires a valid minimum rupee amount when enabled',()=>{
+  assert.equal(settingsRequest(form).catCelebrationPrice,null);
+  for(const catCelebrationPrice of ['',0,-1,Infinity,5000.001,15001])
+    assert.throws(()=>settingsRequest({...form,maximumBid:15000,catCelebrationPrice}));
+  assert.equal(settingsRequest({...form,catCelebrationPrice:12345.67}).catCelebrationPrice,12345.67);
+});

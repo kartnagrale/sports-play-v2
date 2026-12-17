@@ -195,6 +195,7 @@ export interface TeamAuctionEligibility {
   starPlayers?: number;maximumAffordableBid:number;unavailableReason?:string|null;
 }
 export interface AuctionStateDto {
+  configuredMaximumBid?: number | null;
   starPlayerIds?: string[]; starPlayerLimit?: number | null; starPlayersEditable?: boolean;
   minimumBid?:number;maximumBid?:number|null;maximumPremiumPurchases?:number|null;teamEligibility?:TeamAuctionEligibility[];
   revision: number;

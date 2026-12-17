@@ -18,13 +18,11 @@ import SoldCelebration from "@/components/auction/SoldCelebration";
 import {useTheme} from "next-themes";
 import {ViewerTools, useAuctionFullscreen, type ViewerTheme} from "./ViewerTools";
 import SpectatorDashboard from "./SpectatorDashboard";
-import ViewerAuctionBoard from "@/components/auction/ViewerAuctionBoard";
 import BidPanel from "@/components/auction/BidPanel";
 import BasePriceDialog from "@/components/auction/BasePriceDialog";
 import CoinTossDialog from "@/components/auction/CoinTossDialog";
 import AuctionUnavailable from "@/components/auction/AuctionUnavailable";
 import { Pencil, Radio, RefreshCw, Timer } from "lucide-react";
-const viewerThemeStorageKey = "playarc-auction-viewer-theme";
 
 function catDanceVideo(saleId: string) {
   // The winning bid has a random UUID, so every viewer gets the same clip for this sale.
@@ -43,24 +41,7 @@ export default function AuctionArena({ broadcast = false }: { broadcast?: boolea
   const [busy,setBusy]=useState(""); const [error,setError]=useState(""); const [edit,setEdit]=useState<PlayerDto|null>(null); const [toss,setToss]=useState(false); const [pick,setPick]=useState("");
   const [announcement,setAnnouncement]=useState("");
   const {resolvedTheme, setTheme} = useTheme();
-  const [gold, setGold] = useState(false);
-  const viewerTheme = gold ? "gold" : resolvedTheme === "light" ? "light" : "dark";
-  useEffect(() => {
-    const restoreTheme = window.setTimeout(() => {
-      try {
-        const saved = window.localStorage.getItem(viewerThemeStorageKey);
-        setGold(saved === "gold");
-      } catch { /* Local storage may be unavailable in restricted browser sessions. */ }
-    }, 0);
-    return () => window.clearTimeout(restoreTheme);
-  }, []);
-
-  function changeViewerTheme(theme: ViewerTheme) {
-    setGold(theme === "gold");
-    if (theme !== "gold") setTheme(theme);
-    try { window.localStorage.setItem(viewerThemeStorageKey, theme); }
-    catch { /* The selection still applies to this session. */ }
-  }
+  const viewerTheme: ViewerTheme = resolvedTheme === "light" ? "light" : "dark";
   useEffect(()=>{ const timer=window.setTimeout(()=>setAnnouncement((state?.maximumBidTeamIds?.length ?? 0) > 1 ? "Multiple teams tied at the maximum bid" : state?.highestBid ? `${state.highestBid.teamName} leads at ${formatCr(Number(state.highestBid.amount))}` : ""),800);return ()=>window.clearTimeout(timer); },[state?.highestBid,state?.maximumBidTeamIds]);
   const [now, setNow] = useState(() => Date.now());
   const deadline = state?.status === "RUNNING" ? state.bidDeadline : null;
@@ -73,26 +54,24 @@ export default function AuctionArena({ broadcast = false }: { broadcast?: boolea
   const viewer = !admin && !captain;
   const fullscreen = useAuctionFullscreen(viewer && Boolean(state && active?.defaultAuctionId));
   const sale = live.sale;
-  const showCatDance = sale?.atMaximumPrice;
-  const celebration = sale && (showCatDance
-    ? <SoldCelebration key={sale.saleId} videoSrc={sale.clipNumber ? `/media/auction/score_0${sale.clipNumber}.mp4` : catDanceVideo(sale.saleId)} theme={viewer ? viewerTheme : resolvedTheme === "light" ? "light" : "dark"}
+  const showCatDance = sale?.specialCelebration;
+  const celebration = live.unsold ? <SaleCelebration key={live.unsold.revision} unsold={live.unsold.player} onDismiss={live.dismissSale}/> : sale && (showCatDance
+    ? <SoldCelebration key={sale.saleId} videoSrc={sale.clipNumber ? `/media/auction/score_0${sale.clipNumber}.mp4` : catDanceVideo(sale.saleId)} theme={viewerTheme}
         sale={{ playerName: sale.player, teamName: sale.teamName, price: sale.amount, photoUrl: sale.photoUrl }}
         onClose={live.dismissSale}/>
     : <SaleCelebration key={sale.saleId} sale={sale} onDismiss={live.dismissSale}/>);
   if(active && !active.defaultAuctionId)return <AuctionUnavailable/>;
   if(!state)return live.error ? <ErrorState title="Unable to load auction" description={live.error} onRetry={live.refresh}/> : <PortalLoading/>;
-  const tools = viewer && <ViewerTools theme={viewerTheme} change={changeViewerTheme} fullscreen={fullscreen}/>;
+  const tools = viewer && <ViewerTools theme={viewerTheme} change={setTheme} fullscreen={fullscreen}/>;
   if (viewer) return <section className="viewer-stage">
-      {connection !== "live" && (gold || connection === "interrupted") && <div className="auction-notice" role="status">
-        <Radio size={18}/><span>{connection === "interrupted" ? "Live updates interrupted." : "Connecting to live updates."}</span>
+      {connection === "interrupted" && <div className="auction-notice" role="status">
+        <Radio size={18}/><span>Connection interrupted</span>
         <Button variant="ghost" onClick={live.refresh}>Refresh</Button>
       </div>}
       {live.error && <div className="form-error" role="alert">{live.error}</div>}
-      {live.outcome && <div className="auction-notice" role="status" data-testid="unsold-result">{live.outcome}</div>}
-      {gold ? <ViewerAuctionBoard state={state} secondsLeft={secondsLeft} flash={false}
-        tools={tools} epoch={live.epoch}/> :
-        <SpectatorDashboard state={state} title={active.name} tools={tools} epoch={live.epoch}
-          seconds={secondsLeft} connected={connection==="live"} total={live.players.filter(p=>p.status!=="PREASSIGNED").length}/>}
+      {live.outcome && <div className="auction-notice" role="status" data-testid="auction-announcement">{live.outcome}</div>}
+      <SpectatorDashboard state={state} title={active.name} sport={active.sportType} championshipStatus={active.status} tools={tools} epoch={live.epoch}
+          seconds={secondsLeft} connected={connection==="live"}/>
       {celebration}
     </section>;
   const current=state.currentPlayer; const highest=state.highestBid; const enabled=connection==="live" && !busy && !(state.bidDeadline && !current);
@@ -133,7 +112,7 @@ export default function AuctionArena({ broadcast = false }: { broadcast?: boolea
   return <div className="portal-page auction-page"><div data-testid="auction-heading"><PageHeader title={broadcast ? "Live auction broadcast" : "Auction Arena"} eyebrow={`${active.name} · ${humanize(active.sportType)}`} description="The players. The teams. The next winning bid." actions={<div className="flex flex-wrap items-center gap-2">{!broadcast && active.roomCode && <Link className="btn btn-ghost" href={`/room/join?auction=${encodeURIComponent(active.roomCode)}`}>Spectator link · {active.roomCode}</Link>}<StatusBadge tone={connection==="live" ? "success" : "warning"} live={connection==="live"}>{connection==="live" ? "Live connection" : connection==="interrupted" ? "Connection interrupted" : "Reconciling live state"}</StatusBadge><StatusBadge tone={state.status==="RUNNING" ? "live" : state.status==="PAUSED" ? "warning" : "neutral"}>{humanize(state.status)}</StatusBadge></div>}/></div>
     {connection!=="live" && <div className="auction-notice" role="status"><Radio size={18}/><span>{connection==="interrupted" ? "Live updates interrupted. Bidding is disabled until the connection is reconciled." : "Connecting to live updates. Controls become available once the latest state is confirmed."}</span><Button variant="ghost" onClick={live.refresh}>Refresh</Button></div>}
     {(error || live.error) && <div className="form-error mb-5" role="alert">{error || live.error}<Button variant="ghost" className="ml-3" onClick={live.refresh}>Refresh state</Button></div>}
-    {live.outcome && <div className="auction-notice mb-5" role="status" data-testid="unsold-result">{live.outcome}</div>}
+    {live.outcome && <div className="auction-notice mb-5" role="status" data-testid="auction-announcement">{live.outcome}</div>}
     <div className="auction-notice mb-5 text-sm">Maximum bid: {state.maximumBid==null?"No ceiling":formatCr(Number(state.maximumBid))} · Bid increment: {formatCr(Number(state.bidIncrement))} · Female players: {state.minFemale} minimum per squad, including captain.</div>
     <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
     <div className="auction-grid"><div className="min-w-0 space-y-5"><section className={`player-spotlight ${state.status==="RUNNING" ? "is-live" : ""}`} data-testid="live-auction-card"><div className="spotlight-track" aria-hidden="true"/><div className="flex flex-wrap items-center justify-between gap-3"><StatusBadge tone={current ? "live" : "neutral"}>{current ? "Player spotlight" : "Auction broadcast"}</StatusBadge><span className="text-xs text-muted">{state.remainingPlayers} players waiting</span></div>

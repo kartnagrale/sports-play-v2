@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ResultStamp } from "./ResultStamp";
 import { SaleFireworks } from "./SaleFireworks";
 import { TeamName } from "@/components/TeamLogo";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
-import { auctionMoney } from "./ViewerAuctionBoard";
+import { auctionMoney } from "@/lib/format";
 import type { ViewerTheme } from "./ViewerTools";
 import styles from "./SoldCelebration.module.css";
 
@@ -30,6 +31,12 @@ export default function SoldCelebration({ sale, videoSrc, theme, onClose }: {
   const [sound, setSound] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [mediaError, setMediaError] = useState("");
+
+  useEffect(() => {
+    // The server resumes the auction after 23 seconds even if playback stalls.
+    const timeout = window.setTimeout(onClose, 23000);
+    return () => window.clearTimeout(timeout);
+  }, [onClose]);
 
   useEffect(() => {
     const clip = video.current;
@@ -93,7 +100,7 @@ export default function SoldCelebration({ sale, videoSrc, theme, onClose }: {
       <button className={styles.close} ref={closeButton} onClick={onClose} aria-label="Close sold card">×</button>
       <div className={styles.details}>
         <PlayerAvatar name={sale.playerName} imageUrl={sale.photoUrl} size="xl" shape="square"/>
-        <p className={styles.label}>Sold at maximum bid</p>
+        <ResultStamp sold/>
         <h2 id="sale-player-name">{sale.playerName}</h2>
         <div className={styles.winner}><small>Winning team</small><TeamName team={{name:sale.teamName}}/></div>
         <p id="sale-result" className={styles.price} data-testid="sold-price">{auctionMoney(sale.price)}</p>

@@ -27,3 +27,4 @@ docs/sql/**
 !docs/sql/2026-12-11-auction-open-bidding.sql
 !docs/sql/2026-12-12-auction-star-players.sql
 !docs/sql/2026-12-13-cricket-scoring.sql
+!docs/sql/2026-12-17-cat-celebration.sql

@@ -27,6 +27,18 @@ class AuctionPresentationTest {
     final TenantAuctionService service=new TenantAuctionService(auctions,states,players,teams,bids,settings,
             mock(AuctionBroadcaster.class),mock(TransactionTemplate.class),mock(SquadConfirmationService.class),
             championships,mock(ConfigurationSectionService.class),evaluator);
+    @Test void celebrationRequiresConfiguredMinimumPrice() {
+        var config = new TournamentSettings();
+        assertFalse(config.celebratesSale(new BigDecimal("15000")));
+        config.setCatCelebrationPrice(new BigDecimal("12000.00"));
+        assertTrue(config.celebratesSale(new BigDecimal("12000")));
+        assertFalse(config.celebratesSale(new BigDecimal("11999.99")));
+        assertTrue(config.celebratesSale(new BigDecimal("12000.01")));
+        assertTrue(config.celebratesSale(new BigDecimal("15000")));
+        config.setCatCelebrationPrice(null);
+        assertFalse(config.celebratesSale(new BigDecimal("15000")));
+    }
+
     void prepare() {
         when(evaluator.rules(cid)).thenReturn(new AuctionBidRules.Rules(11,11,0,3,BigDecimal.valueOf(5000),BigDecimal.valueOf(15000),4));
         when(auctions.findByIdAndChampionshipId(aid,cid)).thenReturn(Optional.of(auction));

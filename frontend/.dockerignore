@@ -22,3 +22,7 @@ src/**/player-photos/**
 !public/media/auction/
 !public/media/auction/score_0[1-6].mp4
 !public/media/auction/sold-celebration.mp3
+!public/media/auction/male-light.png
+!public/media/auction/male-dark.png
+!public/media/auction/female-light.png
+!public/media/auction/female-dark.png

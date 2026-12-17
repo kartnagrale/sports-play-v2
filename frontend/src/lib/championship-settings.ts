@@ -1,6 +1,6 @@
 export interface ChampionshipSettings {
   auctionName: string; maxSquadSize: number; purseLimit: number; minMale: number; minFemale: number;
-  playerBasePrice: number; bidIncrement: number; timerSeconds: number; customRules: string; version: number;maximumBid?:number|null;maximumPremiumPurchases?:number|null;captainPreassignmentRequired?:boolean;
+  playerBasePrice: number; bidIncrement: number; timerSeconds: number; customRules: string; version: number;catCelebrationPrice?:number|null;maximumBid?:number|null;maximumPremiumPurchases?:number|null;captainPreassignmentRequired?:boolean;
 }
 export type SettingsForm = { [K in keyof ChampionshipSettings]: K extends 'auctionName' | 'customRules' ? string : K extends 'captainPreassignmentRequired' ? boolean : number | '' };
 
@@ -17,6 +17,13 @@ export function settingsError(form: SettingsForm): string | null {
   }
   if (Number(form.timerSeconds)<5 || Number(form.timerSeconds)>300) return 'Bid timer must be between 5 and 300 seconds';
   if (Number(form.minMale)+Number(form.minFemale)>Number(form.maxSquadSize)) return 'Gender minimums cannot exceed squad size';
+  const price = form.catCelebrationPrice;
+  if (price != null) {
+    if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || Math.abs(price*100-Math.round(price*100)) > 0.0001)
+      return 'Enter a positive celebration price with at most two decimal places';
+    if (price > Number(form.purseLimit) || (form.maximumBid && price > form.maximumBid))
+      return 'Celebration price exceeds the team purse or maximum bid';
+  }
   if (form.maximumBid!==undefined && form.maximumBid!==null && form.maximumBid!=='') {
     if(!Number.isFinite(form.maximumBid)||Number(form.maximumBid)<Number(form.playerBasePrice)) return 'Maximum bid must be at least the player base price';
   }
@@ -33,7 +40,7 @@ export function settingsRequest(form: SettingsForm) {
   const error=settingsError(form); if(error) throw new Error(error);
   return {auctionName:form.auctionName.trim(),maxSquadSize:form.maxSquadSize,purseLimit:form.purseLimit,
     minMale:form.minMale,minFemale:form.minFemale,playerBasePrice:form.playerBasePrice,
-    bidIncrement:form.bidIncrement,timerSeconds:form.timerSeconds,customRules:form.customRules,maximumBid:form.maximumBid===''?null:form.maximumBid,maximumPremiumPurchases:form.maximumPremiumPurchases===''?null:form.maximumPremiumPurchases,captainPreassignmentRequired:!!form.captainPreassignmentRequired,expectedVersion:form.version};
+    bidIncrement:form.bidIncrement,timerSeconds:form.timerSeconds,customRules:form.customRules,catCelebrationPrice:form.catCelebrationPrice??null,maximumBid:form.maximumBid===''?null:form.maximumBid,maximumPremiumPurchases:form.maximumPremiumPurchases===''?null:form.maximumPremiumPurchases,captainPreassignmentRequired:!!form.captainPreassignmentRequired,expectedVersion:form.version};
 }
 
 export function inputNumber(value: string): number | '' {

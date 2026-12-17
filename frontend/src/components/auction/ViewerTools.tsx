@@ -3,7 +3,7 @@
 import { Maximize, Minimize } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-const labels = { light: "Light", dark: "Dark", gold: "Gold & Black" };
+const labels = { light: "Light", dark: "Dark" };
 export type ViewerTheme = keyof typeof labels;
 
 export function useAuctionFullscreen(enabled: boolean) {

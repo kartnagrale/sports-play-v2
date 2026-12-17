@@ -1,5 +1,5 @@
 import type { AuctionStateDto, BidDto, TeamDto } from "./api";
-export interface ConfirmedSale { saleId: string; playerId: string; teamId: string; player: string; teamName: string; amount: number; revision: number; atMaximumPrice?: boolean; clipNumber?: number; photoUrl?:string|null }
+export interface ConfirmedSale { saleId: string; playerId: string; teamId: string; player: string; teamName: string; amount: number; revision: number; specialCelebration?: boolean; clipNumber?: number; photoUrl?:string|null }
 export function rankTeams(state: AuctionStateDto): { team: TeamDto; bid?: BidDto; rank?: number }[] {
   const bids = new Map<string, BidDto>();
   for (const bid of state.teamBids || []) {
@@ -24,6 +24,13 @@ export class AuctionReconciler {
   }
   matchesResult(playerId: string, revision: number) {
     return this.ready && this.snapshot && revision >= this.snapshot.revision && (this.snapshot.currentPlayer?.id === playerId || (this.previousPlayer?.id === playerId && this.previousPlayer.revision === revision));
+  }
+  unsold(playerId: string, revision: number) {
+    const key = "unsold:" + playerId + ":" + revision;
+    if (!this.matchesResult(playerId, revision) || this.seen.has(key)) return false;
+    this.seen.add(key);
+    if (this.seen.size > 256) this.seen.delete(this.seen.values().next().value!);
+    return true;
   }
   sale(value: ConfirmedSale) {
     if (!value.saleId || !Number.isFinite(Number(value.amount)) || Number(value.amount) <= 0 || !this.matchesResult(value.playerId, value.revision) || this.seen.has(value.saleId)) return false;

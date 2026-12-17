@@ -16,3 +16,13 @@ test('initial load and reconnection do not replay historical sales',()=>{const m
 test('late previous-player event after new bids is ignored',()=>{const m=new AuctionReconciler();m.synchronize(snapshot(2));m.accept(snapshot(3,[],'next'));m.accept(snapshot(4,[],'next'));assert.equal(m.sale(sale),false);});
 test('rejected/pending actions without a confirmed event do not create a celebration',()=>{const m=new AuctionReconciler();m.synchronize(snapshot(2));assert.equal(m.sale({...sale,saleId:''}),false);assert.equal(m.sale({...sale,amount:0}),false);assert.equal(m.sale({...sale,playerId:'foreign'}),false);});
 test('undo is authoritative even when the new amount is lower',()=>{const m=new AuctionReconciler();m.synchronize(snapshot(1,[bid('a',100)]));m.accept(snapshot(2,[bid('b',90)]));assert.equal(rankTeams(m.snapshot)[0].team.id,'b');});
+
+test('unsold hammer plays once for a confirmed result even when the next snapshot arrives first',()=>{
+  const model=new AuctionReconciler();
+  model.synchronize(snapshot(1));
+  model.accept(snapshot(2,[],'next'));
+  assert.equal(model.unsold('p',2),true);
+  assert.equal(model.unsold('p',2),false);
+  model.disconnect();
+  assert.ok(!model.unsold('next',3));
+});

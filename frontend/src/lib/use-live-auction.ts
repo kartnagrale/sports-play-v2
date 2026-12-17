@@ -9,6 +9,7 @@ export function useLiveAuction(championshipId?: string, auctionId?: string | nul
   const [connection,setConnection] = useState("connecting");
   const [error,setError] = useState("");
   const [sale,setSale] = useState<ConfirmedSale | null>(null);
+  const [unsold,setUnsold] = useState<{player:string;revision:number} | null>(null);
   const [outcome,setOutcome] = useState<{text:string;revision:number} | null>(null);
   const [epoch,setEpoch] = useState(0);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
@@ -57,16 +58,16 @@ export function useLiveAuction(championshipId?: string, auctionId?: string | nul
         window.dispatchEvent(new Event("team-logo-changed"));
         if (connected && model.ready) void reconcile(true);
       } else if (event.type === "PLAYER_PHOTO_UPDATED" && connected && model.ready) void reconcile(false,true);
-      else if (event.type === "PLAYER_SOLD" && connected && model.sale(event.data)) setSale(event.data);
+      else if (event.type === "PLAYER_SOLD" && connected && model.sale(event.data)) { setUnsold(null); setSale(event.data); }
       else if (event.type === "MAXIMUM_BID_DRAW" && connected && model.ready) {
         const candidates = event.data.teams.map((team: {name:string}) => team.name).join(", ");
         setOutcome({text:`Maximum bid draw: ${event.data.winnerTeamName} won among ${candidates}.`,revision:event.data.revision});
       }
       else if (event.type === "COIN_TOSS" && connected && model.ready) setOutcome({text:`Coin toss winner: ${event.data.winnerTeamName}`,revision:model.snapshot!.revision});
-      else if (event.type === "PLAYER_UNSOLD" && connected && model.matchesResult(event.data.playerId,event.data.revision)) setOutcome({text:`${event.data.player} went unsold. No purchase was made.`,revision:event.data.revision});
+      else if (event.type === "PLAYER_UNSOLD" && connected && model.unsold(event.data.playerId,event.data.revision)) { setSale(null); setUnsold(event.data); }
     }, online => {
       if (controller.signal.aborted) return;
-      connected = online; setSale(null); setOutcome(null);
+      connected = online; setSale(null); setUnsold(null); setOutcome(null);
       if (online) void reconcile(true);
       else { generation++; buffered = null; model.disconnect(); setConnection("interrupted"); }
     });
@@ -75,6 +76,6 @@ export function useLiveAuction(championshipId?: string, auctionId?: string | nul
   },[championshipId,auctionId]);
   const refresh = useCallback(() => refreshRef.current(),[]);
   const commit = useCallback((next: AuctionStateDto) => commitRef.current(next),[]);
-  const dismissSale=useCallback(()=>setSale(null),[]);
-  return { state,players,connection,error,sale,outcome:outcome?.text || "",epoch,refresh,commit,dismissSale };
+  const dismissSale=useCallback(()=>{setSale(null);setUnsold(null);},[]);
+  return { state,players,connection,error,sale,unsold,outcome:outcome?.text || "",epoch,refresh,commit,dismissSale };
 }

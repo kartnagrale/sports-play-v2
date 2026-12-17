@@ -228,10 +228,9 @@
 .bid-activity { max-height: 24rem; overflow: auto; margin-top: 1.25rem; }
 .activity-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--color-border); }
 .ui-dialog.player-import-dialog { width: min(64rem,calc(100vw - 2rem)); }
-.ui-dialog.sold-dialog { width: min(38rem,calc(100vw - 2rem)); padding: clamp(1.25rem,3vw,2rem); border-color: color-mix(in srgb,var(--color-warning) 55%,var(--color-border)); background: radial-gradient(ellipse at 50% 15%,var(--color-accent-soft),var(--color-surface) 65%); animation: sale-enter 400ms var(--ease-out) both; }
+.ui-dialog.sold-dialog { width: min(38rem,calc(100vw - 2rem)); padding: clamp(1.25rem,3vw,2rem); border-color: color-mix(in srgb,var(--color-primary) 55%,var(--color-border)); background: radial-gradient(ellipse at 50% 15%,var(--color-accent-soft),var(--color-surface) 65%); animation: sale-enter 400ms var(--ease-out) both; }
 .sold-dialog.is-leaving { animation: sale-exit 220ms ease-in both; }
 .sold-graphic { position: relative; overflow: hidden; text-align: center; padding: .5rem 1rem 1rem; }
-.sold-stamp { font-weight: 800; font-size: clamp(3.25rem,8vw,5rem); line-height: 1; letter-spacing: .16em; color: var(--color-warning); animation: stamp-in 500ms var(--ease-out) both; }
 .sold-player { font-size: clamp(1.5rem,4vw,2.25rem); line-height: 1.15; font-weight: 600; letter-spacing: -.035em; }
 .sold-team { display: flex; justify-content: center; align-items: center; gap: .75rem; margin-top: 1rem; font-size: 1.125rem; font-weight: 550; }
 .sold-price { margin-top: .5rem; color: var(--color-primary); font-size: clamp(2rem,6vw,3rem); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
@@ -241,7 +240,6 @@
 @keyframes leader-highlight { from { opacity: .8; } to { opacity: 0; } }
 @keyframes sale-enter { from { opacity: 0; transform: translateY(20px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes sale-exit { to { opacity: 0; transform: translateY(-8px); } }
-@keyframes stamp-in { from { opacity: 0; transform: scale(1.25) rotate(-4deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
 @keyframes sale-particle { 0% { opacity: 0; transform: translate(0,0) scale(.5); } 10% { opacity: .8; } 100% { opacity: 0; transform: translate(var(--x),var(--y)) rotate(var(--turn)); } }
 @media(max-width:1199px) { .auction-grid { grid-template-columns: minmax(0,1fr); } .auction-grid > aside { display: grid; gap: 1.25rem; grid-template-columns: repeat(2,minmax(0,1fr)); } .auction-grid > aside > * { margin-top: 0 !important; } }
 @media(max-width:639px) { .auction-grid > aside { display: flex; flex-direction: column; } .spotlight-identity { flex-direction: column; align-items: flex-start; gap: 1.25rem; } .spotlight-identity > span { width: 5rem; height: 5rem; font-size: 1.75rem; } .spotlight-bid { align-items: flex-start; flex-direction: column; } .auction-clock { width: 100%; text-align: left; } .auction-clock .label-cap { justify-content: flex-start; } .bidder-row { gap: .5rem; padding-inline: .5rem; } .auction-leaderboard { padding-inline: 1rem; } .activity-row { align-items: flex-start; } .sold-graphic { padding-inline: 0; } }
@@ -462,7 +460,7 @@
   border-radius:.625rem; border:1px solid var(--badge-edge,var(--color-border));
   padding:.5rem .875rem; background:var(--panel-bg,var(--color-surface)); color:inherit;
 }
-.viewer-tools button:hover { border-color:var(--gold,var(--color-primary)); }
+.viewer-tools button:hover { border-color:var(--color-primary); }
 .auction-expanded, .auction-expanded body { overflow:hidden; }
 .auction-expanded .app-shell:has(.viewer-stage) .desktop-sidebar,
 .auction-expanded .app-shell:has(.viewer-stage) .workspace-header,

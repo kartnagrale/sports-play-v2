@@ -33,13 +33,6 @@
   --edge: #247c8b;
   --control: #102a39;
 }
-.card[data-theme="gold"] {
-  --surface: #18130c;
-  --ink: #fff4df;
-  --accent: #ffd273;
-  --edge: #9e7136;
-  --control: #322516;
-}
 .details {
   display: flex;
   flex-direction: column;
@@ -55,13 +48,6 @@
   font-weight: 750;
   line-height: 1.04;
   letter-spacing: -.04em;
-}
-.label {
-  color: var(--accent);
-  font-size: clamp(.8rem, 1.2vw, 1.4rem);
-  font-weight: 750;
-  letter-spacing: .08em;
-  text-transform: uppercase;
 }
 .price {
   color: var(--accent);
@@ -98,9 +84,6 @@
 }
 .card[data-theme="dark"] .media {
   background: radial-gradient(ellipse at 50% 78%, #085964, transparent 60%), linear-gradient(155deg, #192454, #061526);
-}
-.card[data-theme="gold"] .media {
-  background: radial-gradient(ellipse at 50% 78%, #744207, transparent 63%), linear-gradient(155deg, #26190c, #130f09);
 }
 .video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; }
 .audio, .error {

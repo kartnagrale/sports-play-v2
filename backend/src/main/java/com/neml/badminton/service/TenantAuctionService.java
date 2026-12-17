@@ -232,11 +232,10 @@ public class TenantAuctionService {
         validateBid(cid, s, t, p, b.getAmount());
         p.setTeam(t);p.setSoldPrice(b.getAmount());p.setStatus(PlayerStatus.SOLD);players.save(p);t.setPurseRemaining(t.getPurseRemaining().subtract(b.getAmount()));
         if(p.getGender()==Gender.MALE)t.setMaleCount(n(t.getMaleCount())+1);else t.setFemaleCount(n(t.getFemaleCount())+1);teams.save(t);s.setCurrentPlayer(null);states.save(s);
-        BigDecimal ceiling = ruleEvaluator.rules(cid).maximumBid();
-        boolean atMaximumPrice = ceiling != null && b.getAmount().compareTo(ceiling) == 0;
+        boolean specialCelebration = config(cid).celebratesSale(b.getAmount());
         int clip = Integer.parseUnsignedInt(b.getId().toString().substring(0, 8), 16);
         int clipNumber = Integer.remainderUnsigned(clip, 6) + 1;
-        if (atMaximumPrice) {
+        if (specialCelebration) {
             // No current player plus a deadline represents the wait after a sale.
             // Use the longest shipped clip (19.562 seconds), plus time to receive it.
             s.setBidDeadline(Instant.now().plusSeconds(23));
@@ -249,7 +248,7 @@ public class TenantAuctionService {
                 "saleId", b.getId(), "playerId", p.getId(), "teamId", t.getId(),
                 "player", p.getFullName(), "teamName", t.getName(), "amount", b.getAmount(),
                 "revision", s.getVersion(), "photoUrl", Optional.ofNullable(PlayerDto.photoUrl(p)).orElse(""),
-                "atMaximumPrice", atMaximumPrice, "clipNumber", clipNumber));
+                "specialCelebration", specialCelebration, "clipNumber", clipNumber));
     }
     @Transactional public AuctionStateDto unsold(UUID cid,UUID aid){squadConfirmations.assertRosterMutable(cid);Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);requireNoMaximumRound(s);unsoldLocked(cid,a,s);return publish(cid,aid,snapshot(cid,a,s));}
     private void unsoldLocked(UUID cid,Auction a,AuctionState s){
@@ -375,7 +374,7 @@ public class TenantAuctionService {
                 round==null?rules.maximumBid():round.maximum(),rules.maximumPremiumPurchases(),eligibility,
                 round==null?List.of():List.copyOf(round.eligibleLimits().keySet()),round==null?null:round.minimum(),
                 round!=null&&round.atMaximum(),round==null?List.of():round.maximumBids().stream()
-                        .map(bid->bid.getTeam().getId()).toList(),starPlayers,starLimit,starPlayersEditable(cid,s));
+                        .map(bid->bid.getTeam().getId()).toList(),starPlayers,starLimit,starPlayersEditable(cid,s),rules.maximumBid());
     }
 
     private void selectNext(Auction a,AuctionState s){

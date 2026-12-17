@@ -141,6 +141,11 @@ public class ChampionshipService {
         AuctionConfiguration policy = auctionConfigurations.findLatestForUpdate(championshipId).orElseThrow(() -> notFound("Auction configuration"));
         if (!policy.getConfigurationVersion().equals(req.expectedVersion())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Configuration version conflict: reload before saving");
         if(req.maximumBid()!=null&&req.maximumBid().compareTo(req.playerBasePrice())<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"maximumBid must be at least playerBasePrice");
+        BigDecimal celebration = req.catCelebrationPrice();
+        if (celebration != null && (celebration.compareTo(req.purseLimit()) > 0 ||
+                (req.maximumBid() != null && celebration.compareTo(req.maximumBid()) > 0))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Celebration price exceeds the team purse or maximum bid");
+        }
         if(req.maximumPremiumPurchases()!=null&&req.maximumBid()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"maximumPremiumPurchases requires maximumBid");
         if(req.maximumBid()!=null&&players.findAllByChampionshipIdOrderByAuctionOrderAsc(championshipId).stream().anyMatch(p->p.getAuction()!=null&&p.getBasePrice().compareTo(req.maximumBid())>0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"An existing player base price exceeds maximumBid; correct player prices first");
         if ((long)req.minMale() + req.minFemale() > req.maxSquadSize()) {
@@ -157,6 +162,7 @@ public class ChampionshipService {
         if (existingTeams.stream().anyMatch(t -> t.getPurseRemaining().compareTo(t.getPurseTotal()) != 0)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Purse settings cannot change after bidding starts");
         }
+        config.setCatCelebrationPrice(celebration);
         config.setMaxSquadSize(req.maxSquadSize()); config.setPurseLimit(req.purseLimit());
         config.setMinMale(req.minMale()); config.setMinFemale(req.minFemale());
         config.setPlayerBasePrice(req.playerBasePrice()); config.setBidIncrement(req.bidIncrement());
@@ -244,7 +250,7 @@ public class ChampionshipService {
         return new ChampionshipSettingsDto(championship.getId(), championship.getStatus(),
                 auction == null ? "Main Auction" : auction.getName(), config.getMaxSquadSize(), config.getPurseLimit(),
                 config.getMinMale(), config.getMinFemale(), config.getPlayerBasePrice(), config.getBidIncrement(),
-                config.getTimerSeconds(), config.getCustomRules(), auction == null ? null : auction.getId(), policy.getConfigurationVersion(), policy.getMaximumBid(), policy.getMaximumPremiumPurchases(), policy.getCaptainPreassignmentRequired());
+                config.getTimerSeconds(), config.getCustomRules(), config.getCatCelebrationPrice(), auction == null ? null : auction.getId(), policy.getConfigurationVersion(), policy.getMaximumBid(), policy.getMaximumPremiumPurchases(), policy.getCaptainPreassignmentRequired());
     }
 
     private UUID defaultAuction(UUID championshipId) {
