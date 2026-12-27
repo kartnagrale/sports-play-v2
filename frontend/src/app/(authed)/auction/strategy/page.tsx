@@ -79,7 +79,7 @@ function Room({ cid, aid }: { cid: string; aid: string }) {
         const roster = players.data;
         if (
           s.teams.some(
-            (t) => t.totalPlayers !== roster.filter((p) => p.teamId === t.id && p.status === "SOLD").length,
+            (t) => t.totalPlayers !== roster.filter((p) => p.teamId === t.id && (p.status === "SOLD" || p.status === "PREASSIGNED")).length,
           ) ||
           (s.currentPlayer?.id ?? null) !== (roster.find((p) => p.status === "ON_BLOCK")?.id ?? null)
         ) {
@@ -107,7 +107,7 @@ function Room({ cid, aid }: { cid: string; aid: string }) {
         wait(true);
         refresh(true);
       }
-    }, refresh);
+    }, connected => { if (connected) refresh(true); else if (alive) wait(true); });
     refresh();
     const timer = setInterval(refresh, 2000);
     const clock = setInterval(() => tick(Date.now()), 500);

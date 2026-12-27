@@ -1,23 +1,29 @@
 import axios, { AxiosInstance } from "axios";
 
 const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8001";
+  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8001";
 
 export const API_BASE = `${BACKEND_URL}/api`;
-export const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || BACKEND_URL;
+export const WS_BASE = process.env.NEXT_PUBLIC_WS_URL ?? BACKEND_URL;
 
 // httpOnly cookie is set by the backend on /api/auth/login. `withCredentials: true`
-// ensures axios sends it on every subsequent cross-origin request. No token is
-// ever stored in persistent localStorage or accessible to JS on the client — this defends
-// against XSS token theft.
+// sends it on subsequent requests. Viewer tokens remain tab-local bearer credentials.
 export const api: AxiosInstance = axios.create({
   baseURL: API_BASE,
   timeout: 15000,
   withCredentials: true,
 });
 
-api.interceptors.request.use((config) => {
+let csrfRequest: Promise<string> | null = null;
+api.interceptors.request.use(async (config) => {
   if (typeof window === "undefined") return config;
+  if (!["get", "head", "options"].includes((config.method || "get").toLowerCase())) {
+    // Share only concurrent fetches. Authentication transitions can rotate the
+    // CSRF cookie, so a token must never be cached for the lifetime of the tab.
+    csrfRequest ||= api.get<{ token: string }>("/auth/csrf").then(({ data }) => data.token)
+      .finally(() => { csrfRequest = null; });
+    config.headers["X-XSRF-TOKEN"] = await csrfRequest;
+  }
   config.headers["X-Correlation-ID"] = crypto.randomUUID();
   const viewerToken = sessionStorage.getItem("sports_viewer_token");
   if (viewerToken) config.headers.Authorization = `Bearer ${viewerToken}`;
@@ -44,8 +50,8 @@ api.interceptors.request.use((config) => {
   if (!championshipId) return config;
   if (auctionId && u === "/auction/state")
     config.url = `/championships/${championshipId}/auctions/${auctionId}/state`;
-  else if (auctionId && (u === "/auction/bid" || u === "/auction/pass"))
-    config.url = `/championships/${championshipId}/auctions/${auctionId}/${u.slice(9)}`;
+  else if (auctionId && u === "/auction/bid")
+    config.url = `/championships/${championshipId}/auctions/${auctionId}/bid`;
   else if (auctionId && u === "/auction/history")
     config.url = `/championships/${championshipId}/auctions/${auctionId}/history`;
   else if (auctionId && u.startsWith("/admin/auction/"))
@@ -145,7 +151,7 @@ export interface TeamDto {
   id: string;
   name: string;
   shortCode: string;
-  logoUrl: string;
+  logoUrl: string | null;
   primaryColor: string;
   purseTotal: number;
   purseRemaining: number;
@@ -156,12 +162,15 @@ export interface TeamDto {
 }
 
 export interface PlayerDto {
+  photoUrl?: string | null;
+  playerReference?: string | null;
   id: string;
   fullName: string;
   gender: "MALE" | "FEMALE";
   basePrice: number;
   soldPrice?: number | null;
-  status: "AVAILABLE" | "ON_BLOCK" | "SOLD" | "UNSOLD";
+  status: "AVAILABLE" | "ON_BLOCK" | "SOLD" | "UNSOLD" | "PREASSIGNED";
+  captainUserId?: string | null;
   teamId?: string | null;
   teamName?: string | null;
   skillLevel?: string;
@@ -169,6 +178,7 @@ export interface PlayerDto {
 }
 
 export interface BidDto {
+  playerPhotoUrl?: string | null;
   id: string;
   playerId: string;
   playerName: string;
@@ -179,7 +189,18 @@ export interface BidDto {
   active: boolean;
 }
 
+export interface TeamAuctionEligibility {
+  teamId:string;premiumPurchases:number;premiumLimit?:number|null;squadSlotsRemaining:number;
+  femalePlayers:number;minimumFemale:number;malePlayers:number;minimumMale:number;
+  starPlayers?: number;maximumAffordableBid:number;unavailableReason?:string|null;
+}
 export interface AuctionStateDto {
+  configuredMaximumBid?: number | null;
+  starPlayerIds?: string[]; starPlayerLimit?: number | null; starPlayersEditable?: boolean;
+  minimumBid?:number;maximumBid?:number|null;maximumPremiumPurchases?:number|null;teamEligibility?:TeamAuctionEligibility[];
+  revision: number;
+  teamBids: BidDto[];
+  eligibleBidTeamIds: string[]; nextBid?: number; atMaximumBid: boolean; maximumBidTeamIds: string[];
   status: "NOT_STARTED" | "RUNNING" | "PAUSED" | "COMPLETED";
   currentPlayer?: PlayerDto | null;
   highestBid?: BidDto | null;
@@ -192,15 +213,6 @@ export interface AuctionStateDto {
   maxSquadSize: number;
   minMale: number;
   minFemale: number;
-  revision: number;
-  turnTeamId: string | null;
-  minimumBid: number | null;
-  maximumBid: number | null;
-  turnMaximumBid: number | null;
-  atMaximumBid: boolean;
-  maximumBidTeamIds: string[];
-  currentTeamBids?: BidDto[];
-  teamBidLimits?: Record<string, number>;
 }
 
 export interface StandingDto {
@@ -263,7 +275,7 @@ export interface TeamAnalysisDto {
 }
 
 export interface TopPerformerDto {
-  player: { id: string; fullName: string; gender: string; teamId: string };
+  player: { id: string; fullName: string; gender: string; teamId: string; photoUrl?: string | null };
   team: { id: string; name: string; shortCode: string; primaryColor: string };
   matchesPlayed: number;
   wins: number;
@@ -623,6 +635,7 @@ export interface BrandingConfiguration {
   publicVisibility: boolean;
 }
 export interface AuctionConfiguration {
+  maximumBid?:number|null;maximumPremiumPurchases?:number|null;captainPreassignmentRequired?:boolean;
   version: number;
   status: string;
   enabled: boolean;

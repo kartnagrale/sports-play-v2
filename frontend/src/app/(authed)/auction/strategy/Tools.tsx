@@ -52,7 +52,7 @@ export function Editor({ input, change }: { input: Input; change: (s: Settings) 
   const [status, filter] = useState("");
   const [flag, show] = useState("");
   const [drag, move] = useState("");
-  const editable = players.filter((p) => p.soldPrice !== 0);
+  const editable = players.filter((p) => p.status !== "PREASSIGNED");
   const list = editable
     .filter((p) => {
       const q = f.players[p.id] || {};

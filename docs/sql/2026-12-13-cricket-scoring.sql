@@ -1,5 +1,3 @@
-BEGIN;
-
 ALTER TABLE play_neml.matches ADD COLUMN IF NOT EXISTS cricket_overs integer;
 ALTER TABLE play_neml.cricket_match_states
     ADD COLUMN IF NOT EXISTS outcome_type varchar(16),
@@ -32,5 +30,3 @@ WHERE chase.match_id = state.match_id AND first.match_id = chase.match_id
   AND chase.target_override IS NULL AND state.target_runs <> first.runs + 1
   AND NOT EXISTS (SELECT 1 FROM play_neml.cricket_innings later
                   WHERE later.match_id = chase.match_id AND later.innings_number > chase.innings_number);
-
-COMMIT;

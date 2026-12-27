@@ -16,6 +16,13 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Builder
 public class TournamentSettings {
+    @Column(name = "cat_celebration_price", precision = 14, scale = 2)
+    private BigDecimal catCelebrationPrice;
+
+    public boolean celebratesSale(BigDecimal amount) {
+        return catCelebrationPrice != null && amount.compareTo(catCelebrationPrice) >= 0;
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

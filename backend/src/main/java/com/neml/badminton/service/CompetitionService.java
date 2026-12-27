@@ -116,6 +116,14 @@ public class CompetitionService {
         c.setConfigurationStatus(ConfigurationStatus.DRAFT);
         c.setConfigurationVersion(c.getConfigurationVersion()+1);
         configs.save(c);
+        AuctionConfiguration auctionPolicy=auctionConfigurations.findLatestForUpdate(cid).orElseThrow(()->notFound("Auction configuration"));
+        if(!Objects.equals(before.minimumRosterSize(),c.getMinimumRosterSize())||!Objects.equals(before.maximumRosterSize(),c.getMaximumRosterSize())) {
+            if(auctions.findAllByChampionshipIdOrderByCreatedAtDesc(cid).stream().anyMatch(a->a.getStatus()!=AuctionStatus.NOT_STARTED)) conflict("Roster rules are locked after the first auction action");
+            auctionPolicy.setMinimumRosterSize(c.getMinimumRosterSize());auctionPolicy.setMaximumRosterSize(c.getMaximumRosterSize());auctionPolicy.setConfigurationVersion(auctionPolicy.getConfigurationVersion()+1);auctionConfigurations.save(auctionPolicy);
+            TournamentSettings operational=settings.findByChampionshipId(cid).orElseThrow(()->notFound("Tournament settings"));
+            if(operational.getMinMale()+operational.getMinFemale()>c.getMaximumRosterSize()) conflict("Gender minimums exceed the proposed roster size; update roster quotas first");
+            operational.setMaxSquadSize(c.getMaximumRosterSize());settings.save(operational);
+        }
         CompetitionConfigurationDto after=CompetitionDtos.from(c);
         audit(championship,null,actor,"COMPETITION_CONFIGURED",c.getConfigurationVersion(),Map.of("before",before,"after",after));
         if(!Objects.equals(before.presetCode(),after.presetCode()))audit(championship,null,actor,"CONFIGURATION_PRESET_APPLIED",c.getConfigurationVersion(),Map.of("before",Optional.ofNullable(before.presetCode()).orElse(""),"after",Optional.ofNullable(after.presetCode()).orElse("")));
@@ -190,7 +198,7 @@ public class CompetitionService {
                     format.getSideAPlayers().forEach(player->used.computeIfAbsent(match.getTeamA().getId(),key->new HashSet<>()).add(player.getId()));
                     format.getSideBPlayers().forEach(player->used.computeIfAbsent(match.getTeamB().getId(),key->new HashSet<>()).add(player.getId()));
                 }));
-        List<Player> roster=players.findAllByChampionshipIdOrderByAuctionOrderAsc(cid);
+        List<Player> roster=players.findAllByChampionshipIdAndTeamIsNotNull(cid);
         Map<UUID,List<UUID>> unplayed=new HashMap<>();
         teamList.forEach(team->unplayed.put(team.getId(),roster.stream()
                 .filter(player->player.getTeam()!=null&&player.getTeam().getId().equals(team.getId()))
@@ -206,8 +214,16 @@ public class CompetitionService {
                 league.stream().anyMatch(match->match.getStatus()!=MatchStatus.COMPLETED))
             conflict("Every generated league fixture must be completed before playoff generation");
         if(fixtures.existsByChampionshipIdAndStageType(cid,CompetitionStageType.SEMI_FINAL)||
-                fixtures.existsByChampionshipIdAndStageType(cid,CompetitionStageType.FINAL))
+                fixtures.existsByChampionshipIdAndStageType(cid,CompetitionStageType.FINAL)) {
+            // Reconcile legacy correction metadata without changing frozen seeds or their snapshot.
+            stages.findForUpdate(cid,CompetitionStageType.LEAGUE).ifPresent(stage->{
+                if(stage.getFrozenAt()!=null&&stage.getStandingsSnapshot()!=null&&stage.getStatus()!=CompetitionStageStatus.FROZEN){
+                    stage.setStatus(CompetitionStageStatus.FROZEN);stages.save(stage);
+                    audit(championship,null,actor,"LEAGUE_FREEZE_RECONCILED",c.getConfigurationVersion(),Map.of("reason","Existing playoffs retain their frozen qualification"));
+                }
+            });
             return overview(championship,c,fixtures.findAllByChampionshipIdOrderByMatchNumberAsc(cid));
+        }
         List<StandingDto> table=standings(cid,true);
         if(table.size()<c.getQualifyingTeamCount()) conflict("Not enough ranked teams are available for playoffs");
         CompetitionStage leagueStage=stages.findForUpdate(cid,CompetitionStageType.LEAGUE).orElseThrow(()->notFound("League stage"));
@@ -355,7 +371,7 @@ public class CompetitionService {
                 engine==null?Map.of("fixture","Match","standings","Standings"):engine.terminology(),
                 engine==null?Map.of():engine.dashboardMetrics(table,all),configured,blockers,
                 teams.findAllByChampionshipIdOrderByName(cid).size(),
-                players.findAllByChampionshipIdOrderByAuctionOrderAsc(cid).size(),
+                (int)players.countByChampionshipId(cid),
                 squad.lockedTeams(),squad.totalTeams(),upcoming,recent,table,
                 TeamRef.from(c.getChampion()),TeamRef.from(c.getRunnerUp()));
     }
@@ -410,6 +426,7 @@ public class CompetitionService {
     public boolean hasDownstreamFixture(UUID cid,CompetitionStageType type) {
         return type==CompetitionStageType.LEAGUE
                 ?fixtures.existsByChampionshipIdAndStageType(cid,CompetitionStageType.SEMI_FINAL)
+                    ||fixtures.existsByChampionshipIdAndStageType(cid,CompetitionStageType.FINAL)
                 :type==CompetitionStageType.SEMI_FINAL&&fixtures.existsByChampionshipIdAndStageType(cid,CompetitionStageType.FINAL);
     }
     public void recordResultAudit(Match fixture,User actor,String type,Object payload) {

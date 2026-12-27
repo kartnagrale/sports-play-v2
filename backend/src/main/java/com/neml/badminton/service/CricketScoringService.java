@@ -158,12 +158,35 @@ public class CricketScoringService {
                 .map(d -> d.getDeliverySequence() + 1).orElse(1);
         CricketDelivery ball = CricketDelivery.builder().championship(match.getChampionship()).innings(current)
                 .deliverySequence(sequence).idempotencyKey(request.idempotencyKey()).occurredAt(Instant.now()).build();
+        if (score.awaitingIncomingBatter()) conflict("Select the incoming batter before scoring another delivery");
         validateBall(request.ball(), score, ledger, ball, false);
         deliveries.save(ball);
         score.add(ball);
         persistInnings(current, score);
         deriveResult(match, state, played, rules);
         return saveScore(match, state, false);
+    }
+
+    @Transactional
+    public MatchStateDto selectIncomingBatter(UUID cid, UUID matchId, UUID inningsId, IncomingBatterRequest request) {
+        Match match = lockedMatch(cid, matchId);
+        CricketInnings current = matchInnings(cid, match, inningsId);
+        if (current.getStatus() != CricketInningsStatus.LIVE || match.getStatus() != MatchStatus.LIVE)
+            conflict("Innings is not live");
+        verifyVersion(current, request.expectedInningsVersion());
+        Score score = score(current, config(cid), target(played(cid, match), current));
+        ledger(current).forEach(score::add);
+        if (!score.awaitingIncomingBatter()) conflict("There is no wicket awaiting an incoming batter");
+        if (!score.eligibleIncomingBatter(score.last, request.playerId())) bad("Choose an eligible incoming batter");
+        score.last.setIncomingPlayerId(request.playerId());
+        current.setScoreUpdatedAt(Instant.now());
+        return saveScore(match, stateOrCreate(cid, match), false);
+    }
+
+    @Transactional
+    public MatchStateDto resetLastOver(UUID cid, UUID matchId, UUID inningsId, DeliveryCorrectionRequest request, User actor) {
+        return revise(cid, matchId, inningsId, null, request.expectedInningsVersion(),
+                request.reason(), null, Map.of(), null, false, false, actor);
     }
 
     @Transactional
@@ -192,11 +215,20 @@ public class CricketScoringService {
         CricketMatchState state = stateOrCreate(cid, match);
         List<CricketInnings> played = played(cid, match);
         List<CricketDelivery> ledger = ledger(current);
-        CricketDelivery original = ledger.stream().filter(d -> d.getId().equals(deliveryId)).findFirst()
-                .orElseThrow(() -> notFound("Active delivery"));
+        boolean resetOver = deliveryId == null;
+        if (resetOver && ledger.isEmpty()) conflict("There are no deliveries to reset");
+        CricketDelivery original = resetOver ? ledger.get(lastOverStart(ledger))
+                : ledger.stream().filter(d -> d.getId().equals(deliveryId)).findFirst()
+                    .orElseThrow(() -> notFound("Active delivery"));
         int sequence = original.getDeliverySequence();
-        if (replacement == null && (played.get(played.size() - 1) != current || ledger.get(ledger.size() - 1) != original))
-            conflict("Undo applies to the latest delivery. Open the ball log to correct an earlier delivery.");
+        if (replacement == null) {
+            List<CricketInnings> following = played.subList(played.indexOf(current) + 1, played.size());
+            if ((!resetOver && ledger.get(ledger.size() - 1) != original)
+                    || following.stream().anyMatch(i -> !ledger(i).isEmpty()))
+                conflict("Undo and reset apply to the latest scored innings. Open the ball log to correct an earlier delivery.");
+            // Starting a subsequent innings without scoring a ball should not prevent an umpire reversal.
+            restartLaterInnings = !following.isEmpty();
+        }
         if (discardFrom != null && (discardFrom <= sequence
                 || ledger.stream().noneMatch(d -> d.getDeliverySequence().equals(discardFrom))))
             bad("Choose a later delivery from this innings to replay");
@@ -220,7 +252,7 @@ public class CricketScoringService {
             ball.setCorrectedAt(Instant.now());
             ball.setCorrectedByUserId(actor == null ? null : actor.getId());
             ball.setCorrectionReason(reason.trim());
-            if (number == sequence && replacement == null || discardFrom != null && number >= discardFrom) {
+            if (replacement == null || discardFrom != null && number >= discardFrom) {
                 ball.setVoided(true);
                 continue;
             }
@@ -282,8 +314,18 @@ public class CricketScoringService {
             conflict("Replay later innings because the corrected result conflicts with a later super over.");
         deriveResult(match, state, played, rules);
         competition.recordResultAudit(match, actor, "CRICKET_DELIVERY_CORRECTED",
-                Map.of("reason", reason.trim(), "before", before, "after", after));
+                Map.of("reason", reason.trim(), "before", before, "after", after, "resetLastOver", resetOver));
         return saveScore(match, state);
+    }
+
+    static int lastOverStart(List<CricketDelivery> ledger) {
+        int legal = 0;
+        int start = 0;
+        for (int i = 0; i < ledger.size(); i++) {
+            if (i > 0 && ledger.get(i - 1).getLegalBall() && legal % 6 == 0) start = i;
+            if (ledger.get(i).getLegalBall()) legal++;
+        }
+        return start;
     }
 
     private void voidDelivery(CricketDelivery ball, String reason, User actor) {
@@ -305,7 +347,7 @@ public class CricketScoringService {
                 || ends.nonStriker() != null && !ends.nonStriker().equals(input.nonStrikerPlayerId()))
             invalidBall(prefix, "batters do not match the end assignments from the previous delivery", replay);
         if (score.dismissed.contains(input.strikerPlayerId()) || score.dismissed.contains(input.nonStrikerPlayerId()))
-            invalidBall(prefix, "a dismissed batter was selected. Choose the incoming batter on the wicket delivery.", replay);
+            invalidBall(prefix, "a dismissed batter was selected. Select a batter who is still eligible.", replay);
         if (!score.eligibleBowlers().contains(input.bowlerPlayerId()))
             invalidBall(prefix, "select an eligible bowler for this over", replay);
         if (input.fielderPlayerId() != null && !score.fielding.contains(input.fielderPlayerId()))
@@ -315,8 +357,7 @@ public class CricketScoringService {
                 score.wickets + (ball.getWicket() ? 1 : 0), score.legal + (ball.getLegalBall() ? 1 : 0));
         if (ball.getWicket() && !endsInnings) {
             UUID incoming = ball.getIncomingPlayerId();
-            if (incoming == null || !score.batting.contains(incoming) || score.dismissed.contains(incoming)
-                    || incoming.equals(ball.getStrikerPlayerId()) || incoming.equals(ball.getNonStrikerPlayerId()))
+            if (incoming != null && !score.eligibleIncomingBatter(ball, incoming))
                 invalidBall(prefix, "choose an eligible incoming batter", replay);
         }
         if (endsInnings) ball.setIncomingPlayerId(null);
@@ -417,7 +458,7 @@ public class CricketScoringService {
         return saveScore(match, state);
     }
 
-    private int pointsFor(Match match, Team team, int win, int loss, int neutral) {
+    static int pointsFor(Match match, Team team, int win, int loss, int neutral) {
         if (match.getStageType() != CompetitionStageType.LEAGUE) return 0;
         return match.getWinnerTeam() == null ? neutral : match.getWinnerTeam().getId().equals(team.getId()) ? win : loss;
     }
@@ -546,6 +587,16 @@ public class CricketScoringService {
         CricketDeliveryRules.Ends ends() {
             if (last == null) return new CricketDeliveryRules.Ends(innings.getOpeningStrikerId(), innings.getOpeningNonStrikerId());
             return CricketDeliveryRules.nextEnds(last, legal);
+        }
+
+        boolean awaitingIncomingBatter() {
+            return !finished() && last != null && last.getWicket() && last.getIncomingPlayerId() == null
+                    && (ends().striker() == null || ends().nonStriker() == null);
+        }
+
+        boolean eligibleIncomingBatter(CricketDelivery wicket, UUID player) {
+            return batting.contains(player) && !dismissed.contains(player)
+                    && !player.equals(wicket.getStrikerPlayerId()) && !player.equals(wicket.getNonStrikerPlayerId());
         }
 
         UUID nextBowler() {

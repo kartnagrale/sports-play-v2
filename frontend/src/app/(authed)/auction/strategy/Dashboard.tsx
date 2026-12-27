@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { analyze, budget, female, names, sum, type Candidate } from "./engine";
+import { analyze, liveLimit, budget, female, names, sum, type Candidate } from "./engine";
 type Report = ReturnType<typeof analyze>;
 type Plan = Report["buy"];
 const money = (v: number) => (v == null ? "—" : "₹" + v.toLocaleString("en-IN"));
@@ -208,7 +208,7 @@ export default function Dashboard({
       <div className={grid}>
         {s.teams.map((t) => {
           const b = budget(t, s, d.base);
-          const capacity = s.teamBidLimits?.[t.id] ?? 0;
+          const capacity = liveLimit(s, t.id);
           return (
             <section className={card} key={t.id}>
               <h3 className="font-bold text-xl">
@@ -312,7 +312,7 @@ export default function Dashboard({
                 Next: money(d.next),
                 "Buy near": isLive && d.cap ? money(Math.min(d.cap, p.q.target || p.expected)) : "—",
                 "Strategy limit": isLive ? money(d.cap) : "—",
-                "Legal limit": money(s.teamBidLimits?.[me.id]),
+                "Legal limit": money(liveLimit(s, me.id)),
               }}
             />
             <div className="flex h-2 rounded-full overflow-hidden bg-slate-500/30">
@@ -327,8 +327,8 @@ export default function Dashboard({
             </div>
             <p>
               Base {money(p.basePrice)} · {p.confidence} confidence · Leader{" "}
-              {s.highestBid?.teamName || "None"} · Turn{" "}
-              {s.teams.find((t) => t.id === s.turnTeamId)?.name || "Closed"}
+              {s.highestBid?.teamName || "None"} · My team{" "}
+              {s.eligibleBidTeamIds?.includes(me.id) ? "Eligible" : "Closed"}
             </p>
             {isLive && (
               <p>
@@ -338,7 +338,7 @@ export default function Dashboard({
             <p>
               Can compete ·{" "}
               {opponents
-                .filter((t) => s.teamBidLimits?.[t.id] >= d.next)
+                .filter((t) => liveLimit(s, t.id) >= d.next)
                 .map((t) => t.name)
                 .join(", ") || "None"}
             </p>

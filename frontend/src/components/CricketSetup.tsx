@@ -1,3 +1,4 @@
+import { TeamName } from "@/components/TeamLogo";
 import {useId, useState} from "react";
 import type {CricketMatchStateDto, CricketSportConfiguration, MatchDto, PlayerDto} from "@/lib/api";
 import {scoringPanel} from "./CricketScorecard";
@@ -36,7 +37,7 @@ function PlayingSide({team, roster, locked, config, busy, save}: {
   };
   const options = roster.filter(player => selected.includes(player.id));
   return <section className={`${scoringPanel} p-4`}>
-    <h3 className="font-bold">{team.name} · {locked.length ? "XI locked" : `${selected.length}/${config.playersPerSide} selected`}</h3>
+    <h3 className="font-bold"><TeamName team={team}/> · {locked.length ? "XI locked" : `${selected.length}/${config.playersPerSide} selected`}</h3>
     {locked.length > 0 ? <p className="mt-2 text-sm text-slate-700 dark:text-blue-100">{locked.map(id => roster.find(p => p.id === id)?.fullName || "Player").join(", ")}</p> :
       <div className="mt-3 space-y-3">
         <fieldset className="grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">

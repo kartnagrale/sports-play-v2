@@ -1,19 +1,24 @@
 "use client";
+import { TeamLogo, TeamName } from "@/components/TeamLogo";
+import { Dialog } from "@/components/ui/Dialog";
+
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, MatchDto, MatchFormatDto, PlayerDto, TeamDto, SquadSummaryDto, CricketSportConfiguration } from "@/lib/api";
 import {CricketMatchPanel} from "@/components/CricketMatchPanel";
-import { createMatchSocket } from "@/lib/ws";
+import { useMatchUpdates } from "@/lib/use-match-updates";
+import { ErrorState } from "@/components/ui";
 import { useNavigation } from "@/lib/navigation";
 import { useChampionship } from "@/lib/championship";
 import Link from "next/link";
 import { toast } from "sonner";
-import type { Client } from "@stomp/stompjs";
+
 import { Calendar, Circle, Check, ChevronRight, Plus, Minus, Trash2, RefreshCw, Lock } from "lucide-react";
 
 export default function MatchesPage() {
   const role = useNavigation((state) => state.role);
   const active = useChampionship((state) => state.active);
+  const championshipId = active?.id;
   const isAdmin = role === "CHAMPIONSHIP_ADMIN";
   const cricket = active?.sportType.toLowerCase() === "cricket";
   const [defaultOvers, setDefaultOvers] = useState<number>();
@@ -25,78 +30,47 @@ export default function MatchesPage() {
   const [loading, setLoading] = useState(true);
   const [squadsReady, setSquadsReady] = useState(false);
   const selectedIdRef = useRef<string | null>(null);
-  const loadSequence = useRef(0);
-  selectedIdRef.current = selectedId;
+  useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
 
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
-    if (!active) return;
-    const request = ++loadSequence.current;
-    setLoading(true);
+    if (!championshipId) return;
+    pending.current?.abort(); const controller = new AbortController(); pending.current = controller;
+    const base = `/championships/${championshipId}`;
     try {
-      const [m, t, p, squad, rules] = await Promise.all([
-        api.get<MatchDto[]>("/matches"),
-        api.get<TeamDto[]>("/teams"),
-        api.get<PlayerDto[]>("/players"),
-        api.get<SquadSummaryDto>(`/championships/${active.id}/squad-confirmations`).catch(error => {
+      const [m,t,p,squad,rules] = await Promise.all([
+        api.get<MatchDto[]>(base+"/matches", { signal:controller.signal }),
+        api.get<TeamDto[]>(base+"/teams", { signal:controller.signal }),
+        api.get<PlayerDto[]>(base+"/players", { signal:controller.signal }),
+        api.get<SquadSummaryDto>(base+"/squad-confirmations", { signal:controller.signal }).catch(error => {
           if (isAdmin) throw error;
           return {data:null};
         }),
-        cricket && isAdmin ? api.get<CricketSportConfiguration>(`/championships/${active.id}/sport-configuration/cricket`) : Promise.resolve({data:null}),
+        cricket && isAdmin ? api.get<CricketSportConfiguration>(base+"/sport-configuration/cricket", {signal:controller.signal}) : Promise.resolve({data:null}),
       ]);
-      if (request !== loadSequence.current) return;
-      setDefaultOvers(rules.data?.oversPerInnings);
-      setMatches(m.data);
-      setTeams(t.data);
-      setPlayers(p.data);
-      setSquadsReady(Boolean(squad.data?.allSquadsLocked));
-      if (!m.data.some(fixture => fixture.id === selectedIdRef.current)) {
+      if (controller.signal.aborted) return;
+      setMatches(m.data); setTeams(t.data); setPlayers(p.data); setDefaultOvers(rules.data?.oversPerInnings); setSquadsReady(Boolean(squad.data?.allSquadsLocked)); setError("");
+      if (!m.data.some(match => match.id === selectedIdRef.current)) {
         const requested = new URLSearchParams(window.location.search).get("match");
-        setSelectedId(m.data.find(fixture => fixture.id === requested)?.id ??
-          (cricket ? m.data.find(fixture => fixture.status === "LIVE")?.id : undefined) ?? m.data[0]?.id ?? null);
+        setSelectedId(m.data.find(match => match.id === requested)?.id ??
+          (cricket ? m.data.find(match => match.status === "LIVE")?.id : undefined) ?? m.data[0]?.id ?? null);
       }
-    } catch (err) {
-      console.warn("matches load failed", err);
-    } finally {
-      if (request === loadSequence.current) setLoading(false);
-    }
-  }, [active, cricket, isAdmin]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // Realtime updates: reload matches whenever a MATCH event arrives.
-  useEffect(() => {
-    if (!active) return;
-    const client = createMatchSocket((evt) => {
-      if (evt.type === "FORMAT_RESULT") {
-        toast.success(`Match #${evt.data.matchNumber}: ${evt.data.teamA} vs ${evt.data.teamB} — result updated`);
-      } else if (evt.type === "FORMAT_ASSIGNED") {
-        toast(`Match #${evt.data.matchNumber}: players assigned`);
-      } else if (evt.type === "MATCH_CREATED") {
-        toast.success(`New match created: ${evt.data.teamA} vs ${evt.data.teamB}`);
-      }
-      if (evt.type === "CRICKET_SCORE_UPDATED") {
-        setMatches(current => current.map(match => match.id === evt.data.matchId ? {...match, status: evt.data.status} : match));
-        if (evt.data.refreshTournament) void load();
-        return;
-      }
-      void load();
-    }, () => void load());
-    return () => {
-      client.deactivate();
-    };
-  }, [active, load]);
-
+    } catch (e: unknown) { if (!controller.signal.aborted) setError((e as {response?:{data?:{message?:string}}})?.response?.data?.message || "Could not load championship matches."); }
+    finally { if (!controller.signal.aborted) setLoading(false); }
+  }, [championshipId, cricket, isAdmin]);
+  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => { clearTimeout(timer); pending.current?.abort(); }; }, [load]);
+  const connection = useMatchUpdates(load);
   const selected = matches.find((m) => m.id === selectedId);
 
   return (
-    <div className="p-3 sm:p-6 xl:p-8">
+    <div className="portal-page">
+      {error && <ErrorState description={error} onRetry={() => void load()} />}
       <div className="flex items-end justify-between mb-8 flex-wrap gap-4">
         <div>
-          <div className="label-cap">Fixtures</div>
-          <h1 className={`h-heading mt-1 font-bold ${cricket ? "text-3xl sm:text-4xl" : "text-5xl"}`} data-testid="matches-heading">Matches</h1>
-          {!cricket && <p className="text-white/50 mt-2 max-w-xl">League and playoff fixtures with backend-validated sport formats.</p>}
+          <div className="label-cap">Fixtures · {connection === "live" ? "Live updates" : "Reconnecting"}</div>
+          <h1 className="h-heading text-5xl font-bold mt-1" data-testid="matches-heading">Matches</h1>
+          <p className="text-white/50 mt-2 max-w-xl">League and playoff fixtures with backend-validated sport formats.</p>
         </div>
         <div className="flex items-center gap-3">
           <button className="btn btn-ghost" onClick={() => load()} data-testid="refresh-matches-btn" title="Refresh matches">
@@ -197,10 +171,7 @@ function MatchStatusChip({ status }: { status: string }) {
 function TeamBadge({ team }: { team: MatchDto["teamA"] }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span className="w-6 h-6 rounded flex items-center justify-center h-heading text-[10px] font-bold"
-            style={{ background: team.primaryColor + "22", color: team.primaryColor, border: `1px solid ${team.primaryColor}55` }}>
-        {team.shortCode}
-      </span>
+      <TeamLogo team={team}/>
       <span className="text-sm">{team.name}</span>
     </span>
   );
@@ -213,9 +184,9 @@ function MatchHeader({ match, isAdmin, onDelete }: { match: MatchDto; isAdmin: b
         <div>
           <div className="label-cap">Match #{match.matchNumber}</div>
           <div className="h-heading text-3xl mt-1 flex items-center gap-3 flex-wrap">
-            {match.teamA.name}
+            <TeamName team={match.teamA}/>
             <span className="text-white/30 text-xl">vs</span>
-            {match.teamB.name}
+            <TeamName team={match.teamB}/>
           </div>
           {match.venue && <div className="text-white/50 text-sm mt-1 flex items-center gap-1"><Calendar size={12} /> {match.venue}</div>}
         </div>
@@ -321,13 +292,13 @@ function FormatCard({ match, format, players, isAdmin, onChange }: {
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm">
         <div className="border border-white/10 rounded-lg p-3">
-          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamA.primaryColor }}>{match.teamA.shortCode}</div>
+          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamA.primaryColor }}><TeamLogo team={match.teamA}/> {match.teamA.shortCode}</div>
           {format.sideAPlayers.length > 0 ? format.sideAPlayers.map((p) => (
             <div key={p.id} className="text-white/80 text-xs" data-testid={`p-a-${p.id}`}>{p.fullName}</div>
           )) : <div className="text-white/30 text-xs italic">— not assigned —</div>}
         </div>
         <div className="border border-white/10 rounded-lg p-3">
-          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamB.primaryColor }}>{match.teamB.shortCode}</div>
+          <div className="label-cap mb-2 text-[9px]" style={{ color: match.teamB.primaryColor }}><TeamLogo team={match.teamB}/> {match.teamB.shortCode}</div>
           {format.sideBPlayers.length > 0 ? format.sideBPlayers.map((p) => (
             <div key={p.id} className="text-white/80 text-xs" data-testid={`p-b-${p.id}`}>{p.fullName}</div>
           )) : <div className="text-white/30 text-xs italic">— not assigned —</div>}
@@ -366,16 +337,16 @@ function FormatCard({ match, format, players, isAdmin, onChange }: {
           <div className="flex items-center justify-center gap-6 sm:gap-12 mb-8">
             {/* Team A */}
             <div className="flex flex-col items-center">
-              <div className="label-cap mb-4 text-base" style={{ color: match.teamA.primaryColor }}>{match.teamA.shortCode}</div>
+              <div className="label-cap mb-4 text-base" style={{ color: match.teamA.primaryColor }}><TeamLogo team={match.teamA}/> {match.teamA.shortCode}</div>
               <div className="flex items-center gap-3 sm:gap-5">
-                <button 
+                <button
                   className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10 transition-colors text-white/70 hover:text-white"
                   onClick={() => handleScoreChange(Math.max(0, sA - 1), sB)}
                 >
                   <Minus size={20} />
                 </button>
                 <div className="stat-num text-5xl sm:text-6xl w-16 sm:w-20 text-center text-white">{sA}</div>
-                <button 
+                <button
                   className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-primary/40 bg-primary/10 flex items-center justify-center hover:bg-primary/20 transition-colors text-primary"
                   onClick={() => handleScoreChange(sA + 1, sB)}
                 >
@@ -388,16 +359,16 @@ function FormatCard({ match, format, players, isAdmin, onChange }: {
 
             {/* Team B */}
             <div className="flex flex-col items-center">
-              <div className="label-cap mb-4 text-base" style={{ color: match.teamB.primaryColor }}>{match.teamB.shortCode}</div>
+              <div className="label-cap mb-4 text-base" style={{ color: match.teamB.primaryColor }}><TeamLogo team={match.teamB}/> {match.teamB.shortCode}</div>
               <div className="flex items-center gap-3 sm:gap-5">
-                <button 
+                <button
                   className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/10 transition-colors text-white/70 hover:text-white"
                   onClick={() => handleScoreChange(sA, Math.max(0, sB - 1))}
                 >
                   <Minus size={20} />
                 </button>
                 <div className="stat-num text-5xl sm:text-6xl w-16 sm:w-20 text-center text-white">{sB}</div>
-                <button 
+                <button
                   className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-primary/40 bg-primary/10 flex items-center justify-center hover:bg-primary/20 transition-colors text-primary"
                   onClick={() => handleScoreChange(sA, sB + 1)}
                 >
@@ -469,30 +440,27 @@ function CreateMatchDialog({ teams, defaultOvers, onClose, onCreated }: { teams:
     }
   };
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 backdrop-blur-sm" onClick={onClose}>
-      <div className="card-elev rounded-2xl p-8 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
-        <div className="label-cap">Fixtures</div>
-        <h3 className="h-heading text-2xl mt-1 mb-4">Schedule Match</h3>
+    <Dialog title="Schedule Match" description="Fixtures" onClose={onClose}>
         <div className="space-y-3">
           <div>
-            <label className="label-cap block mb-1">Team A</label>
-            <select className="input" value={teamA} onChange={(e) => setTeamA(e.target.value)} data-testid="new-team-a">
+            <label htmlFor="new-team-a" className="field-label">Team A</label>
+            <select className="input" value={teamA} onChange={(e) => setTeamA(e.target.value)} id="new-team-a" data-testid="new-team-a">
               {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
           <div>
-            <label className="label-cap block mb-1">Team B</label>
-            <select className="input" value={teamB} onChange={(e) => setTeamB(e.target.value)} data-testid="new-team-b">
+            <label htmlFor="new-team-b" className="field-label">Team B</label>
+            <select className="input" value={teamB} onChange={(e) => setTeamB(e.target.value)} id="new-team-b" data-testid="new-team-b">
               {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
           <div>
-            <label className="label-cap block mb-1">Scheduled at</label>
-            <input type="datetime-local" className="input" value={when} onChange={(e) => setWhen(e.target.value)} data-testid="new-when" />
+            <label htmlFor="new-when" className="field-label">Scheduled at</label>
+            <input type="datetime-local" className="input" value={when} onChange={(e) => setWhen(e.target.value)} id="new-when" data-testid="new-when" />
           </div>
           <div>
-            <label className="label-cap block mb-1">Venue</label>
-            <input className="input" value={venue} onChange={(e) => setVenue(e.target.value)} data-testid="new-venue" />
+            <label htmlFor="new-venue" className="field-label">Venue</label>
+            <input className="input" value={venue} onChange={(e) => setVenue(e.target.value)} id="new-venue" data-testid="new-venue" />
           </div>
           {defaultOvers && <label className="block"><span className="label-cap mb-1 block">Overs per innings</span>
             <input type="number" min={1} max={50} className="input" value={overs} onChange={event => setOvers(Number(event.target.value))}/>
@@ -502,7 +470,6 @@ function CreateMatchDialog({ teams, defaultOvers, onClose, onCreated }: { teams:
             <button className="btn btn-primary flex-1 justify-center" onClick={submit} data-testid="submit-new-match">Create</button>
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

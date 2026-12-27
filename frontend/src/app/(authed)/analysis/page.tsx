@@ -1,28 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { TeamLogo } from "@/components/TeamLogo";
+import { useState } from "react";
 import { api, TeamAnalysisDto, TeamDto, FORMAT_LABEL, FORMAT_SHORT } from "@/lib/api";
+import { useTenantResource } from "@/lib/use-resource";
+import { ErrorState } from "@/components/ui";
+import { PortalLoading } from "@/components/portal/Portal";
 import { TrendingUp, TrendingDown, Target } from "lucide-react";
 
 export default function AnalysisPage() {
-  const [teams, setTeams] = useState<TeamDto[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [data, setData] = useState<TeamAnalysisDto | null>(null);
-
-  useEffect(() => {
-    api.get<TeamDto[]>("/teams").then((r) => {
-      setTeams(r.data);
-      if (r.data.length) setSelected(r.data[0].id);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!selected) return;
-    api.get<TeamAnalysisDto>(`/analytics/team/${selected}`).then((r) => setData(r.data));
-  }, [selected]);
+  const teamRequest=useTenantResource<TeamDto[]>("/teams");
+  const teams=teamRequest.data || [];
+  const [choice,setSelected]=useState<string|null>(null);
+  const selected=choice || teams[0]?.id || null;
+  const analysis=useTenantResource<TeamAnalysisDto>(selected ? '/analytics/team/'+selected : null);
+  const data=analysis.data;
+  if(teamRequest.loading)return <PortalLoading/>;
+  if(teamRequest.error || analysis.error)return <ErrorState description={teamRequest.error || analysis.error} onRetry={()=>{teamRequest.refresh();analysis.refresh();}}/>;
 
   return (
-    <div className="p-10">
+    <div className="portal-page">
       <div className="mb-8">
         <div className="label-cap">Deep dive</div>
         <h1 className="h-heading text-5xl font-bold mt-1" data-testid="team-analysis-heading">Team Analysis</h1>
@@ -38,10 +35,7 @@ export default function AnalysisPage() {
             data-testid={`analysis-tab-${t.shortCode}`}
           >
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg flex items-center justify-center h-heading font-bold text-xs"
-                   style={{ background: t.primaryColor + "22", color: t.primaryColor, border: `1px solid ${t.primaryColor}55` }}>
-                {t.shortCode}
-              </div>
+              <TeamLogo team={t}/>
               <div className="h-heading text-sm">{t.name}</div>
             </div>
           </button>
@@ -106,10 +100,7 @@ export default function AnalysisPage() {
                   <div key={h.opponent.id} className="border border-white/10 rounded-lg p-3">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded flex items-center justify-center h-heading text-[10px]"
-                              style={{ background: h.opponent.primaryColor + "22", color: h.opponent.primaryColor, border: `1px solid ${h.opponent.primaryColor}55` }}>
-                          {h.opponent.shortCode}
-                        </span>
+                        <TeamLogo team={h.opponent}/>
                         <span className="text-sm">{h.opponent.name}</span>
                       </div>
                       <span className="chip text-[10px]">{h.played} played</span>

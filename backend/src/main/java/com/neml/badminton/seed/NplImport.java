@@ -72,6 +72,7 @@ public class NplImport implements CommandLineRunner {
         config.setMinimumRosterSize(11);
         config.setMaximumRosterSize(11);
         config.setTeamBudget(purse);
+        config.setCaptainPreassignmentRequired(true);
         config.setMinimumBid(base);
         config.setBidIncrement(step);
         db.persist(TournamentSettings.builder().championship(c).maxSquadSize(11).minMale(1).minFemale(2)
@@ -97,12 +98,14 @@ public class NplImport implements CommandLineRunner {
                     .primaryColor(List.of("#14b8a6","#818cf8","#fb923c","#f472b6").get(index-1))
                     .purseTotal(purse).purseRemaining(purse).maleCount(1).femaleCount(0).build();
             db.persist(team);
-            // The retained captain counts toward the playing XI, outside the draw and purse.
-            db.persist(Player.builder().championship(c).team(team).fullName(row.name()).gender(row.gender())
-                    .skillLevel(row.role()).basePrice(BigDecimal.ZERO).soldPrice(BigDecimal.ZERO).status(PlayerStatus.SOLD).build());
             var role = ChampionshipRole.builder().championship(c).user(captain).team(team)
                     .role(ChampionshipRoleType.TEAM_CAPTAIN).build();
             db.persist(role);
+            db.flush();
+            // The retained captain counts toward the playing XI, outside the draw and purse.
+            db.persist(Player.builder().championship(c).team(team).fullName(row.name()).gender(row.gender())
+                    .skillLevel(row.role()).basePrice(BigDecimal.ZERO).captainUserId(captain.getId())
+                    .status(PlayerStatus.PREASSIGNED).build());
             db.flush();
             var defaults = new HashMap<String,Object>();
             defaults.put("captain",row.role());

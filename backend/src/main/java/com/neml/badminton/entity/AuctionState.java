@@ -41,5 +41,17 @@ public class AuctionState {
     private java.time.Instant bidDeadline;
 
     @Column(name = "last_turn_team_id")
-    private UUID lastTurnTeamId;
+    private UUID lastBidTeamId;
+
+    @Column(name = "maximum_bid_pass_team_ids", columnDefinition = "uuid[]")
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.ARRAY)
+    private UUID[] maximumBidPassTeamIds;
+
+    @Column(name = "star_player_ids", columnDefinition = "uuid[]")
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.ARRAY)
+    private UUID[] starPlayerIds;
+
+    public java.util.List<UUID> starPlayers() {
+        return starPlayerIds == null ? java.util.List.of() : java.util.List.of(starPlayerIds);
+    }
 }

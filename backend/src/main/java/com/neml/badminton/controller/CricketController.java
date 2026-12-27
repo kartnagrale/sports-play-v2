@@ -12,6 +12,19 @@ public class CricketController {
  public MatchStateDto innings(@PathVariable UUID championshipId,@PathVariable UUID matchId,@Valid @RequestBody StartInningsRequest r,@AuthenticationPrincipal User actor){return service.startInnings(championshipId,matchId,r,actor);}
  @PostMapping("/innings/{inningsId}/deliveries") @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
  public MatchStateDto delivery(@PathVariable UUID championshipId,@PathVariable UUID matchId,@PathVariable UUID inningsId,@Valid @RequestBody DeliveryRequest r,@AuthenticationPrincipal User actor){return service.delivery(championshipId,matchId,inningsId,r,actor);}
+ @PutMapping("/innings/{inningsId}/incoming-batter")
+ @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
+ public MatchStateDto incomingBatter(@PathVariable UUID championshipId, @PathVariable UUID matchId,
+        @PathVariable UUID inningsId, @Valid @RequestBody IncomingBatterRequest request) {
+    return service.selectIncomingBatter(championshipId, matchId, inningsId, request);
+ }
+ @PostMapping("/innings/{inningsId}/reset-last-over")
+ @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
+ public MatchStateDto resetLastOver(@PathVariable UUID championshipId, @PathVariable UUID matchId,
+        @PathVariable UUID inningsId, @Valid @RequestBody DeliveryCorrectionRequest request,
+        @AuthenticationPrincipal User actor) {
+    return service.resetLastOver(championshipId, matchId, inningsId, request, actor);
+ }
  @DeleteMapping("/innings/{inningsId}/deliveries/{deliveryId}") @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")
  public MatchStateDto correct(@PathVariable UUID championshipId,@PathVariable UUID matchId,@PathVariable UUID inningsId,@PathVariable UUID deliveryId,@Valid @RequestBody DeliveryCorrectionRequest r,@AuthenticationPrincipal User actor){return service.correctDelivery(championshipId,matchId,inningsId,deliveryId,r,actor);}
  @PutMapping("/innings/{inningsId}/deliveries/{deliveryId}") @PreAuthorize("@championshipSecurity.canManage(#championshipId,authentication)")

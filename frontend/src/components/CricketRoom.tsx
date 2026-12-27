@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamName } from "@/components/TeamLogo";
 import {useCallback, useEffect, useState} from "react";
 import Link from "next/link";
 import {api, type CompetitionConfigurationDto, type CricketTournamentStatsDto, type MatchDto,
@@ -22,7 +23,7 @@ export function CricketPointsTable({rows, rules}: {rows: StandingDto[]; rules?: 
       </tr></thead>
       <tbody className="divide-y divide-slate-200 dark:divide-slate-700 border-t border-slate-200 dark:border-slate-700">
         {rows.map(row => <tr key={row.team.id}>
-          <th scope="row" className="[overflow-wrap:anywhere] py-2 pr-1 text-left">{row.team.name}</th>
+          <th scope="row" className="[overflow-wrap:anywhere] py-2 pr-1 text-left"><TeamName team={row.team}/></th>
           <td>{row.played}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.tied ?? 0}</td><td>{row.noResult ?? 0}</td>
           <td className="font-bold">{row.totalPoints}</td><td>{row.netRunRate?.toFixed(3) ?? "—"}</td>
         </tr>)}
@@ -31,7 +32,7 @@ export function CricketPointsTable({rows, rules}: {rows: StandingDto[]; rules?: 
   </section>;
 }
 
-export function CricketRoom({championshipId, rows, refresh}: {championshipId: string; rows: StandingDto[]; refresh: () => Promise<void>}) {
+export function CricketRoom({championshipId, rows, refresh}: {championshipId: string; rows: StandingDto[]; refresh: () => void | Promise<void>}) {
   const playerPages = useNavigation(state => state.screens.some(screen => screen.path === "/players"));
   const [matches, setMatches] = useState<MatchDto[]>([]);
   const [players, setPlayers] = useState<PlayerDto[]>([]);
@@ -59,7 +60,7 @@ export function CricketRoom({championshipId, rows, refresh}: {championshipId: st
     }
   }, [base]);
   useEffect(() => {
-    void load(true);
+    const initialLoad = window.setTimeout(() => void load(true), 0);
     const reconnect = () => {
       void load(true);
       void refresh();
@@ -68,13 +69,14 @@ export function CricketRoom({championshipId, rows, refresh}: {championshipId: st
       if (event.type === "CRICKET_SCORE_UPDATED" && !event.data?.refreshTournament) return;
       void load(false);
       void refresh();
-    }, reconnect);
+    }, connected => { if (connected) reconnect(); }, championshipId);
     window.addEventListener("online", reconnect);
     return () => {
+      window.clearTimeout(initialLoad);
       window.removeEventListener("online", reconnect);
       void client.deactivate();
     };
-  }, [load, refresh]);
+  }, [championshipId, load, refresh]);
 
   const live = matches.filter(fixture => fixture.status === "LIVE");
   const recent = matches.filter(fixture => fixture.status === "COMPLETED").sort(

@@ -27,7 +27,7 @@ public class ChampionshipService {
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final MessageTrackerGateway messageTracker;
-    private final TemporaryPasswordGenerator passwords;
+    private final AccountActivationService activations;
     private final CompetitionConfigurationRepository competitionConfigurations;
     private final SportEngineRegistry sportEngines;
     private final CricketConfigurationRepository cricketConfigurations;
@@ -35,23 +35,26 @@ public class ChampionshipService {
     private final ConfigurationSectionService configurationSections;
     private final ChampionshipBrandingConfigurationRepository brandingConfigurations;
     private final AuctionConfigurationRepository auctionConfigurations;
+    private final AuctionPolicyGuard policyGuard;
+    private final RosterQuotaRuleRepository quotaRules;
+    private final PlayerRepository players;
 
     public ChampionshipService(ChampionshipRepository championships, ChampionshipRoleRepository roles,
             UserRepository users, AuctionRepository auctions, AuctionStateRepository states,
             TournamentSettingsRepository settings, TeamRepository teams, PasswordEncoder encoder, JwtService jwt,
-            MessageTrackerGateway messageTracker, TemporaryPasswordGenerator passwords,
+            MessageTrackerGateway messageTracker, AccountActivationService activations,
             CompetitionConfigurationRepository competitionConfigurations, SportEngineRegistry sportEngines,
-            CricketConfigurationRepository cricketConfigurations,BadmintonConfigurationRepository badmintonConfigurations,ConfigurationSectionService configurationSections,ChampionshipBrandingConfigurationRepository brandingConfigurations,AuctionConfigurationRepository auctionConfigurations) {
+            CricketConfigurationRepository cricketConfigurations,BadmintonConfigurationRepository badmintonConfigurations,ConfigurationSectionService configurationSections,ChampionshipBrandingConfigurationRepository brandingConfigurations,AuctionConfigurationRepository auctionConfigurations, AuctionPolicyGuard policyGuard, RosterQuotaRuleRepository quotaRules, PlayerRepository players) {
         this.championships = championships; this.roles = roles; this.users = users; this.auctions = auctions;
         this.states = states; this.settings = settings; this.teams = teams; this.encoder = encoder; this.jwt = jwt;
         this.messageTracker = messageTracker;
-        this.passwords = passwords;
+        this.activations = activations;
         this.competitionConfigurations = competitionConfigurations;
         this.sportEngines = sportEngines;
         this.cricketConfigurations = cricketConfigurations;
         this.badmintonConfigurations = badmintonConfigurations;
         this.configurationSections=configurationSections;
-        this.brandingConfigurations=brandingConfigurations;this.auctionConfigurations=auctionConfigurations;
+        this.brandingConfigurations=brandingConfigurations;this.auctionConfigurations=auctionConfigurations;this.policyGuard=policyGuard;this.quotaRules=quotaRules;this.players=players;
     }
 
     @Transactional
@@ -61,10 +64,9 @@ public class ChampionshipService {
         if (users.existsByEmail(adminEmail)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A user with this administrator email already exists");
         }
-        String temporaryPassword = passwords.generate();
         User admin = users.save(User.builder()
                 .email(adminEmail)
-                .passwordHash(encoder.encode(temporaryPassword))
+                .passwordHash(encoder.encode(UUID.randomUUID().toString())).accountEnabled(false)
                 .fullName(req.adminFullName().trim())
                 .role(Role.USER)
                 .build());
@@ -82,14 +84,16 @@ public class ChampionshipService {
         roles.save(ChampionshipRole.builder().user(admin).championship(c)
                 .role(ChampionshipRoleType.CHAMPIONSHIP_ADMIN).build());
         initializeConfigurations(c);
-        messageTracker.queueChampionshipAdmin(admin, req.adminMobile().trim(), temporaryPassword, c, code);
+        var invitation = activations.issue(admin);
+        messageTracker.queueChampionshipAdmin(admin, req.adminMobile().trim(), c, code);
         return new CreateChampionshipResponse(ChampionshipDtos.from(c, null),
                 new ProvisionedAdminDto(admin.getId(), admin.getFullName(), admin.getEmail(),
-                        req.adminMobile().trim(), temporaryPassword, true));
+                        req.adminMobile().trim(), invitation.setupPath(), invitation.expiresAt(), true, "NOT_ATTEMPTED"));
     }
 
     @Transactional
     public List<ChampionshipDto> listFor(User user) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Staff access required");
         List<Championship> list = user.getRole() == Role.SUPER_ADMIN ? championships.findAll()
                 : roles.findAllByUserId(user.getId()).stream().map(ChampionshipRole::getChampionship).distinct().toList();
         return list.stream().map(c -> ChampionshipDtos.from(c, defaultAuction(c.getId()))).toList();
@@ -123,8 +127,9 @@ public class ChampionshipService {
         roles.save(r);
     }
 
+    @Transactional
     public ChampionshipSettingsDto settings(UUID championshipId) {
-        Championship championship = championships.findById(championshipId).orElseThrow(() -> notFound("Championship"));
+        Championship championship = championships.findByIdForUpdate(championshipId).orElseThrow(() -> notFound("Championship"));
         TournamentSettings config = settings.findByChampionshipId(championshipId).orElseThrow(() -> notFound("Tournament settings"));
         Auction auction = auctions.findAllByChampionshipIdOrderByCreatedAtDesc(championshipId).stream().findFirst().orElse(null);
         return settingsDto(championship, config, auction);
@@ -132,8 +137,18 @@ public class ChampionshipService {
 
     @Transactional
     public ChampionshipSettingsDto configure(UUID championshipId, ConfigureChampionshipRequest req) {
-        Championship championship = championships.findByIdForUpdate(championshipId).orElseThrow(() -> notFound("Championship"));
-        if (req.minMale() + req.minFemale() > req.maxSquadSize()) {
+        Championship championship = policyGuard.lockEditable(championshipId);
+        AuctionConfiguration policy = auctionConfigurations.findLatestForUpdate(championshipId).orElseThrow(() -> notFound("Auction configuration"));
+        if (!policy.getConfigurationVersion().equals(req.expectedVersion())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Configuration version conflict: reload before saving");
+        if(req.maximumBid()!=null&&req.maximumBid().compareTo(req.playerBasePrice())<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"maximumBid must be at least playerBasePrice");
+        BigDecimal celebration = req.catCelebrationPrice();
+        if (celebration != null && (celebration.compareTo(req.purseLimit()) > 0 ||
+                (req.maximumBid() != null && celebration.compareTo(req.maximumBid()) > 0))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Celebration price exceeds the team purse or maximum bid");
+        }
+        if(req.maximumPremiumPurchases()!=null&&req.maximumBid()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"maximumPremiumPurchases requires maximumBid");
+        if(req.maximumBid()!=null&&players.findAllByChampionshipIdOrderByAuctionOrderAsc(championshipId).stream().anyMatch(p->p.getAuction()!=null&&p.getBasePrice().compareTo(req.maximumBid())>0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"An existing player base price exceeds maximumBid; correct player prices first");
+        if ((long)req.minMale() + req.minFemale() > req.maxSquadSize()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Male and female minimums cannot exceed squad size");
         }
         TournamentSettings config = settings.findByChampionshipId(championshipId).orElseThrow(() -> notFound("Tournament settings"));
@@ -147,11 +162,31 @@ public class ChampionshipService {
         if (existingTeams.stream().anyMatch(t -> t.getPurseRemaining().compareTo(t.getPurseTotal()) != 0)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Purse settings cannot change after bidding starts");
         }
+        config.setCatCelebrationPrice(celebration);
         config.setMaxSquadSize(req.maxSquadSize()); config.setPurseLimit(req.purseLimit());
         config.setMinMale(req.minMale()); config.setMinFemale(req.minFemale());
         config.setPlayerBasePrice(req.playerBasePrice()); config.setBidIncrement(req.bidIncrement());
         config.setTimerSeconds(req.timerSeconds()); config.setCustomRules(blank(req.customRules()) ? "{}" : req.customRules());
         settings.save(config);
+        CompetitionConfiguration competition=competitionConfigurations.findByChampionshipIdForUpdate(championshipId).orElseThrow(() -> notFound("Competition configuration"));
+        if(req.maxSquadSize()<competition.getPlayingSideSize()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"maxSquadSize must accommodate the configured playing side");
+        competition.setMaximumRosterSize(req.maxSquadSize());
+        competition.setMinimumRosterSize(Math.min(competition.getMinimumRosterSize(),req.maxSquadSize()));
+        competition.setConfigurationVersion(competition.getConfigurationVersion()+1);
+        competitionConfigurations.save(competition);
+        policy.setConfigurationVersion(policy.getConfigurationVersion()+1);
+        policy.setCaptainPreassignmentRequired(Boolean.TRUE.equals(req.captainPreassignmentRequired()));policy.setMaximumBid(req.maximumBid());policy.setMaximumPremiumPurchases(req.maximumPremiumPurchases());
+        policy.setTeamBudget(req.purseLimit());policy.setMinimumBid(req.playerBasePrice());policy.setBidIncrement(req.bidIncrement());
+        policy.setMinimumRosterSize(competition.getMinimumRosterSize());policy.setMaximumRosterSize(req.maxSquadSize());policy.setTimerSeconds(req.timerSeconds());
+        auctionConfigurations.save(policy);
+        // Keep non-gender quota rules; replace the squad gender rules in a new version.
+        List<RosterQuotaRule> current=quotaRules.findAllByChampionshipIdOrderByRuleCode(championshipId);
+        int quotaVersion=quotaRules.findLatestConfigurationVersion(championshipId)+1;
+        List<RosterQuotaRule> next=new ArrayList<>();
+        for(RosterQuotaRule r:current) if(!("GENDER".equals(r.getCategoryType())&&"SQUAD".equals(r.getAppliesTo())))
+            next.add(RosterQuotaRule.builder().championship(championship).configurationVersion(quotaVersion).sportCode(championship.getSportType()).ruleCode(r.getRuleCode()).categoryType(r.getCategoryType()).categoryValue(r.getCategoryValue()).minimumCount(r.getMinimumCount()).maximumCount(r.getMaximumCount()).appliesTo(r.getAppliesTo()).enabled(r.getEnabled()).validationMessage(r.getValidationMessage()).build());
+        for(Gender gender:Gender.values()) next.add(RosterQuotaRule.builder().championship(championship).configurationVersion(quotaVersion).sportCode(championship.getSportType()).ruleCode("SQUAD_"+gender).categoryType("GENDER").categoryValue(gender.name()).minimumCount(gender==Gender.FEMALE?req.minFemale():req.minMale()).appliesTo("SQUAD").enabled(true).build());
+        quotaRules.saveAll(next);
         existingTeams.forEach(team -> { team.setPurseTotal(req.purseLimit()); team.setPurseRemaining(req.purseLimit()); });
         teams.saveAll(existingTeams);
         Auction auction = auctions.findAllByChampionshipIdOrderByCreatedAtDesc(championshipId).stream().findFirst()
@@ -187,9 +222,11 @@ public class ChampionshipService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A team with this short code already exists");
         }
         TournamentSettings config = settings.findByChampionshipId(championshipId).orElseThrow(() -> notFound("Tournament settings"));
-        String temporaryPassword = passwords.generate();
-        User captain = users.save(User.builder().email(email).passwordHash(encoder.encode(temporaryPassword))
+        User captain = users.save(User.builder().email(email).passwordHash(encoder.encode(UUID.randomUUID().toString())).accountEnabled(false)
                 .fullName(req.captainFullName().trim()).role(Role.USER).build());
+        if (req.logoUrl() != null && req.logoUrl().startsWith("/championships/")) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Upload a team logo separately");
+        }
         Team team = teams.save(Team.builder().championship(championship).name(req.teamName().trim())
                 .shortCode(req.shortCode().trim().toUpperCase(Locale.ROOT)).logoUrl(req.logoUrl())
                 .primaryColor(blank(req.primaryColor()) ? "#7CFF6B" : req.primaryColor())
@@ -202,20 +239,33 @@ public class ChampionshipService {
             championship.setLifecyclePhase(ChampionshipPhase.TEAM_PROVISIONING);
             championships.save(championship);
         }
-        messageTracker.queueTeamCaptain(captain, req.captainMobile().trim(), temporaryPassword, championship, team);
+        var invitation = activations.issue(captain);
+        messageTracker.queueTeamCaptain(captain, req.captainMobile().trim(), championship, team);
         return new ProvisionedTeamDto(team.getId(), team.getName(), team.getShortCode(), captain.getId(),
-                captain.getFullName(), captain.getEmail(), req.captainMobile().trim(), temporaryPassword, true);
+                captain.getFullName(), captain.getEmail(), req.captainMobile().trim(), invitation.setupPath(), invitation.expiresAt(), true, "NOT_ATTEMPTED");
     }
 
     private ChampionshipSettingsDto settingsDto(Championship championship, TournamentSettings config, Auction auction) {
+        AuctionConfiguration policy=auctionConfigurations.findFirstByChampionshipIdOrderByConfigurationVersionDesc(championship.getId()).orElseThrow(() -> notFound("Auction configuration"));
         return new ChampionshipSettingsDto(championship.getId(), championship.getStatus(),
                 auction == null ? "Main Auction" : auction.getName(), config.getMaxSquadSize(), config.getPurseLimit(),
                 config.getMinMale(), config.getMinFemale(), config.getPlayerBasePrice(), config.getBidIncrement(),
-                config.getTimerSeconds(), config.getCustomRules(), auction == null ? null : auction.getId());
+                config.getTimerSeconds(), config.getCustomRules(), config.getCatCelebrationPrice(), auction == null ? null : auction.getId(), policy.getConfigurationVersion(), policy.getMaximumBid(), policy.getMaximumPremiumPurchases(), policy.getCaptainPreassignmentRequired());
     }
 
     private UUID defaultAuction(UUID championshipId) {
         return auctions.findAllByChampionshipIdOrderByCreatedAtDesc(championshipId).stream().findFirst().map(Auction::getId).orElse(null);
+    }
+
+    @Transactional
+    public AccountActivationService.Invitation reissueSetup(UUID championshipId,UUID userId,User actor){
+        ChampionshipRole membership=roles.findByUserIdAndChampionshipId(userId,championshipId)
+                .orElseThrow(()->notFound("Account"));
+        boolean allowed=actor!=null&&(actor.getRole()==Role.SUPER_ADMIN
+                ?membership.getRole()==ChampionshipRoleType.CHAMPIONSHIP_ADMIN
+                :membership.getRole()==ChampionshipRoleType.TEAM_CAPTAIN);
+        if(!allowed)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Account setup is not permitted");
+        return activations.issue(membership.getUser());
     }
 
     /** Initializes missing records for new championships and local demo seeds without replacing saved settings. */

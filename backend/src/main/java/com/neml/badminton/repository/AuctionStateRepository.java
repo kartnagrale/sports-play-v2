@@ -13,8 +13,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AuctionStateRepository extends JpaRepository<AuctionState, UUID> {
+    @Query("select s.championship.id from AuctionState s where s.id = :id")
+    Optional<UUID> findChampionshipId(@Param("id") UUID id);
+    @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<AuctionState> findByAuctionIdAndChampionshipId(UUID auctionId, UUID championshipId);
     List<AuctionState> findAllByChampionshipId(UUID championshipId);
+    // Increment even when only a bid/player changes (e.g. undo while paused).
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from AuctionState s where s.auction.id = :auctionId and s.championship.id = :championshipId")
     Optional<AuctionState> findByAuctionIdForUpdate(@Param("auctionId") UUID auctionId,
@@ -22,6 +26,6 @@ public interface AuctionStateRepository extends JpaRepository<AuctionState, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from AuctionState s where s.id = :id")
     Optional<AuctionState> findByIdForUpdate(@Param("id") UUID id);
-    @Query("select s.id from AuctionState s where s.status = com.neml.badminton.entity.AuctionStatus.RUNNING and s.currentPlayer is not null and s.bidDeadline <= :now")
+    @Query("select s.id from AuctionState s where s.bidDeadline <= :now and (s.status = com.neml.badminton.entity.AuctionStatus.RUNNING or s.currentPlayer is null)")
     List<UUID> findExpiredStateIds(@Param("now") Instant now);
 }

@@ -20,7 +20,7 @@ function fixture() {
     status: "AVAILABLE",
     basePrice: 5000,
   }));
-  players[0] = { ...players[0], teamId: "home", soldPrice: 0, status: "SOLD", basePrice: 0 };
+  players[0] = { ...players[0], teamId: "home", soldPrice: null, status: "PREASSIGNED", basePrice: 0 };
   const currentPlayer = players[11];
   currentPlayer.status = "ON_BLOCK";
   const prefs = {
@@ -35,10 +35,10 @@ function fixture() {
     currentPlayer,
     minimumBid: 5000,
     maximumBidTeamIds: [],
-    teamBidLimits: { home: 55000 },
+    teamEligibility: [{teamId:"home",maximumAffordableBid:55000}],
     bidIncrement: 500,
     status: "RUNNING",
-    turnTeamId: "home",
+    eligibleBidTeamIds: ["home"],
   };
   return { state, players, team: team.id, base: 5000, prefs };
 }
@@ -72,7 +72,7 @@ test("does not recommend self-bidding or purchases above a hard cap", () => {
   input.state.highestBid = null;
   input.state.minimumBid = 8500;
   assert.equal(analyze(input, 3).cap, 0);
-  input.state.teamBidLimits.home = 0;
+  input.state.teamEligibility[0].maximumAffordableBid = 0;
   assert.match(analyze(input, 3).action, /afford/i);
 });
 

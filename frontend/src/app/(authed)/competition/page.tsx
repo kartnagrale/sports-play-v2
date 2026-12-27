@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamLogo, TeamName } from "@/components/TeamLogo";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   api,
@@ -86,25 +87,14 @@ export default function CompetitionPage() {
   const [branding, setBranding] = useState<BrandingConfiguration | null>(null);
   const [auctionConfig, setAuctionConfig] =
     useState<AuctionConfiguration | null>(null);
+  const [quotaVersion,setQuotaVersion]=useState<string>("");
   const [quotas, setQuotas] = useState<QuotaRuleDto[]>([]);
 
-  const load = useCallback(async () => {
+  const load = useCallback( () => {
     if (!active) return;
-    setLoading(true);
-    try {
-      const base = `/championships/${active.id}`;
-      const sport =
-        active.sportType.toLowerCase() === "cricket" ? "cricket" : "badminton";
-      const [
-        competition,
-        capabilities,
-        history,
-        workspaceResponse,
-        sportResponse,
-        brandingResponse,
-        auctionResponse,
-        quotaResponse,
-      ] = await Promise.all([
+    const base = `/championships/${active.id}`;
+    const sport=active.sportType.toLowerCase()==="cricket"?"cricket":"badminton";
+    return Promise.all([
         api.get<CompetitionOverviewDto>(`${base}/competition`),
         api.get<DashboardCapabilitiesDto>(`${base}/dashboard`),
         api.get<CompetitionAuditDto[]>(`${base}/competition/audit`),
@@ -119,8 +109,17 @@ export default function CompetitionPage() {
           `${base}/administrative-configuration/auction`,
         ),
         api.get<QuotaRuleDto[]>(`${base}/sport-configuration/quotas`),
-      ]);
-      setOverview(competition.data);
+      ]).then(([
+        competition,
+        capabilities,
+        history,
+        workspaceResponse,
+        sportResponse,
+        brandingResponse,
+        auctionResponse,
+        quotaResponse,
+      ]) => {
+setOverview(competition.data);
       setDashboard(capabilities.data);
       setAudit(history.data);
       setWorkspace(workspaceResponse.data);
@@ -128,6 +127,7 @@ export default function CompetitionPage() {
       setBranding(brandingResponse.data);
       setAuctionConfig(auctionResponse.data);
       setQuotas(quotaResponse.data);
+      setQuotaVersion(String(quotaResponse.headers.etag||"").replaceAll('"',""));
       const c = competition.data.configuration;
       setForm({
         expectedConfigurationVersion: c.configurationVersion,
@@ -163,14 +163,17 @@ export default function CompetitionPage() {
         simultaneousFixturesAllowed: c.simultaneousFixturesAllowed,
         teamMayPlayTwicePerDay: c.teamMayPlayTwicePerDay,
       });
-    } catch (error: any) {
+
+}).catch((error: any) => {
+
       toast.error(
         error?.response?.data?.message ||
           "Unable to load competition management",
       );
-    } finally {
+
+}).finally(() => {
       setLoading(false);
-    }
+    });
   }, [active]);
   useEffect(() => {
     load();
@@ -282,6 +285,7 @@ export default function CompetitionPage() {
       await api.put(
         `/championships/${active.id}/sport-configuration/quotas`,
         quotas,
+        {headers:{"If-Match":quotaVersion}},
       );
       toast.success("Roster quota rules saved");
       await load();
@@ -307,7 +311,7 @@ export default function CompetitionPage() {
     );
   if (!overview || !form || !dashboard)
     return (
-      <div className="p-10">
+      <div className="portal-page">
         <div className="card-elev rounded-2xl p-10 text-center text-white/50">
           Competition data is unavailable.
         </div>
@@ -1015,6 +1019,7 @@ export default function CompetitionPage() {
         </section>
       )}
 
+      {active?.sportType.toUpperCase()==="CRICKET"&&form&&<div className="card-elev mb-5 rounded-xl p-4"><button className="btn btn-secondary" type="button" onClick={()=>setForm({...form,presetCode:"CUSTOM_CHAMPIONSHIP",configuredTeamCount:4,minimumTeamCount:4,maximumTeamCount:4,minimumRosterSize:11,maximumRosterSize:11,playingSideSize:11,maximumSubstitutes:0,roundRobinMode:"SINGLE",numberOfLegs:1,playoffFormat:"TOP_TWO_FINAL",qualifyingTeamCount:2,pointsPerWin:2,pointsPerLoss:0})}>Fill proposed four-team NPL cricket format</button><p className="mt-2 text-sm text-muted">Save the competition form above: six league matches, then one top-two final. Win 2 / loss 0 are examples; tie and no-result points remain configurable. Configure Cricket with eleven players per side.</p></div>}
       {auctionConfig && (
         <section className="mt-8 card-elev rounded-2xl p-6">
           <div className="flex items-center justify-between">
@@ -1028,6 +1033,7 @@ export default function CompetitionPage() {
               v{auctionConfig.version} · {auctionConfig.status}
             </span>
           </div>
+          <div className="my-4 grid gap-4 sm:grid-cols-2"><label className="block text-sm">Maximum bid (₹, optional)<input className="input mt-2" type="number" min="0.01" step="0.01" value={auctionConfig.maximumBid??""} onChange={e=>setAuctionConfig({...auctionConfig,maximumBid:e.target.value===""?null:Number(e.target.value)})}/></label><label className="block text-sm">Purchases allowed at maximum bid<input className="input mt-2" type="number" min="0" step="1" value={auctionConfig.maximumPremiumPurchases??""} onChange={e=>setAuctionConfig({...auctionConfig,maximumPremiumPurchases:e.target.value===""?null:Number(e.target.value)})}/></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!auctionConfig.captainPreassignmentRequired} onChange={e=>setAuctionConfig({...auctionConfig,captainPreassignmentRequired:e.target.checked})}/>Require preassigned captains</label></div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Auction type">
               <select
@@ -1835,6 +1841,7 @@ export default function CompetitionPage() {
           <span className="chip">{overview.fixtures.length} total</span>
         </div>
         {overview.fixtures.length ? (
+
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {overview.fixtures.map((f) => (
               <Fixture key={f.id} fixture={f} />
@@ -1957,13 +1964,13 @@ function Fixture({ fixture }: { fixture: MatchDto }) {
         </span>
       </div>
       <div className="h-heading mt-4 flex items-center justify-between gap-3">
-        <span>{fixture.teamA.shortCode}</span>
+        <span><TeamLogo team={fixture.teamA}/> {fixture.teamA.shortCode}</span>
         <span className="text-white/25">
           {fixture.status === "COMPLETED"
             ? `${fixture.teamAFormatWins} – ${fixture.teamBFormatWins}`
             : "vs"}
         </span>
-        <span>{fixture.teamB.shortCode}</span>
+        <span><TeamLogo team={fixture.teamB}/> {fixture.teamB.shortCode}</span>
       </div>
       <div className="mt-4 flex flex-wrap gap-3 text-xs text-white/40">
         <span className="flex items-center gap-1">
@@ -1996,7 +2003,7 @@ function BracketMatch({
             key={team.id}
             className={`flex justify-between rounded-lg border px-3 py-2 ${fixture.winner?.id === team.id ? "border-primary/40 bg-primary/10" : "border-white/10"}`}
           >
-            <span>{team.name}</span>
+            <span><TeamName team={team}/></span>
             {fixture.winner?.id === team.id && (
               <Trophy size={15} className="text-primary" />
             )}

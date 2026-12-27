@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SetupEmailButton } from "@/components/SetupEmailButton";
 import { FormEvent, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { api, ChampionshipDto } from "@/lib/api";
@@ -14,7 +15,7 @@ import { toast } from "sonner";
 
 interface CreateResponse {
   championship: ChampionshipDto;
-  admin: { userId: string; fullName: string; email: string; mobile: string; temporaryPassword: string; messageQueued: boolean };
+  admin: { userId: string; fullName: string; email: string; mobile: string; setupPath: string; setupExpiresAt: string; messageQueued: boolean; emailStatus: string };
 }
 
 const initialForm = {
@@ -37,7 +38,7 @@ export default function ChampionshipLaunchpadPage() {
   ), [form]);
 
   if (user?.role !== "SUPER_ADMIN") {
-    return <div className="p-10"><h1 className="h-heading text-3xl">Super Admin access required</h1></div>;
+    return <div className="portal-page"><h1 className="h-heading text-3xl">Super Admin access required</h1></div>;
   }
 
   async function submit(event: FormEvent) {
@@ -45,11 +46,11 @@ export default function ChampionshipLaunchpadPage() {
     if (!ready) return toast.error("Complete the required launch details");
     setLoading(true);
     try {
-      const { data } = await api.post<CreateResponse>("/championships", form);
+      const { data } = await api.post<CreateResponse>("/championships", form, { timeout: 30000 });
       await load();
       select(data.championship);
       setCreated(data);
-      toast.success("Championship and administrator provisioned");
+      toast.success(data.admin.emailStatus === "ACCEPTED" ? "Championship created and setup email sent" : "Championship created; setup email needs attention");
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Championship launch failed");
     } finally {
@@ -71,9 +72,11 @@ export default function ChampionshipLaunchpadPage() {
               <Summary label="Room code" value={created.championship.roomCode} icon={<Trophy size={18}/>}/>
               <Summary label="Administrator" value={created.admin.fullName} icon={<ShieldCheck size={18}/>}/>
               <Summary label="Admin email" value={created.admin.email} icon={<MailCheck size={18}/>}/>
-              <Summary label="One-time password" value={created.admin.temporaryPassword} icon={<KeyRound size={18}/>}/>
-              <Summary label="Message status" value={created.admin.messageQueued ? "Queued" : "Not queued"} icon={<MessageSquareText size={18}/>}/>
+              <Summary label="Account setup link" value={typeof window === "undefined" ? created.admin.setupPath : window.location.origin + created.admin.setupPath} icon={<KeyRound size={18}/>}/>
+              <Summary label="Setup expires" value={new Date(created.admin.setupExpiresAt).toLocaleString()} icon={<KeyRound size={18}/>}/>
+              <Summary label="Setup email" value={created.admin.emailStatus === "ACCEPTED" ? "Sent" : "Needs attention"} icon={<MessageSquareText size={18}/>}/>
             </div>
+            <SetupEmailButton key={created.admin.userId} initialStatus={created.admin.emailStatus} championshipId={created.championship.id} userId={created.admin.userId} onInvitation={(invitation, emailStatus) => setCreated({...created, admin: {...created.admin, setupPath: invitation.setupPath, setupExpiresAt: invitation.expiresAt, emailStatus}})}/>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/admin/championships" className="btn btn-primary justify-center py-3">View championships<ArrowRight size={16}/></Link>
               <button className="btn btn-ghost justify-center py-3" onClick={() => { setCreated(null); setForm(initialForm); }}>Launch another</button>
@@ -85,7 +88,7 @@ export default function ChampionshipLaunchpadPage() {
   }
 
   return (
-    <div className="min-h-screen p-5 md:p-10">
+    <div className="portal-page">
       <div className="mx-auto max-w-7xl">
         <Link href="/admin/championships" className="mb-7 inline-flex items-center gap-2 text-xs text-white/45 transition-colors hover:text-white"><ArrowLeft size={14}/>Back to championships</Link>
         <div className="mb-9 grid gap-6 lg:grid-cols-[1fr_360px] lg:items-end">
@@ -119,7 +122,7 @@ export default function ChampionshipLaunchpadPage() {
             <Field label="Mobile number" required><input className="input" type="tel" value={form.adminMobile} onChange={(e) => setForm({...form, adminMobile:e.target.value})} placeholder="+91 98765 43210" required/></Field>
             <div className="rounded-xl border border-secondary/20 bg-secondary/5 p-4 text-xs leading-5 text-white/55">
               <div className="mb-2 flex items-center gap-2 font-medium text-secondary"><KeyRound size={15}/>Secure credential delivery</div>
-              A strong temporary password is generated server-side, BCrypt-hashed for login, and queued in message_tracker for delivery.
+              A setup link is shown once for secure handoff to the account owner. Use it before the expiry time shown; no password or setup token is stored in the notification queue.
             </div>
           </Section>
 

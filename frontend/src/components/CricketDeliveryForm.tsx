@@ -46,10 +46,10 @@ export function totalRuns(draft: DeliveryDraft, rules: CricketSportConfiguration
 
 export const dismissalOptions = ["BOWLED", "CAUGHT", "LBW", "RUN_OUT", "STUMPED", "HIT_WICKET", "OBSTRUCTING_THE_FIELD", "HIT_BALL_TWICE"];
 
-export function CricketDeliveryForm({draft, change, rules, batters, fielders, incoming, mode, editPlayers, freeHit, inningsEnds}: {
+export function CricketDeliveryForm({draft, change, rules, batters, fielders, incoming, mode, editPlayers, freeHit}: {
   draft: DeliveryDraft; change: (next: DeliveryDraft) => void; rules: CricketSportConfiguration;
-  batters: Option[]; fielders: Option[]; incoming: Option[]; mode: string; editPlayers?: boolean;
-  freeHit: boolean; inningsEnds: boolean;
+  batters: Option[]; fielders: Option[]; incoming?: Option[]; mode: string; editPlayers?: boolean;
+  freeHit: boolean;
 }) {
   const shown = (name: string) => mode === name || ["Other", "Wicket", "Correct delivery"].includes(mode);
   const extra = draft.wides ? "wide" : draft.noBalls ? "noBall" : "";
@@ -110,7 +110,7 @@ export function CricketDeliveryForm({draft, change, rules, batters, fielders, in
         onChange={id => change({...draft, wicketPlayerId:id})}/>
       {["RUN_OUT","CAUGHT","STUMPED"].includes(draft.dismissalType) && <CricketSelect label="Fielder" value={draft.fielderPlayerId}
         options={fielders} onChange={id => change({...draft, fielderPlayerId:id})}/>}
-      {!inningsEnds && <CricketSelect label="Incoming batter" value={draft.incomingPlayerId}
+      {editPlayers && incoming && <CricketSelect label="Incoming batter" value={draft.incomingPlayerId}
         options={incoming.filter(p => ![draft.strikerPlayerId, draft.nonStrikerPlayerId].includes(p.id))}
         onChange={id => change({...draft, incomingPlayerId:id})}/>}
       {["RUN_OUT","OBSTRUCTING_THE_FIELD"].includes(draft.dismissalType) &&

@@ -1,6 +1,28 @@
-node_modules/
-.next/
-.next-local/
-*.tsbuildinfo
-.env*
-!.env.local.example
+# Allow only production build inputs; no env, demo, photos, evidence or old .next.
+**
+!package.json
+!package-lock.json
+!next.config.js
+!tsconfig.json
+!postcss.config.js
+!tailwind.config.js
+!src/
+!src/**
+src/**/.env*
+src/**/*.log
+src/**/credentials*
+src/**/player-photos/**
+**/*.key
+**/*.pem
+**/*.env
+
+# Viewer celebration assets included in the runtime image.
+!public/
+!public/media/
+!public/media/auction/
+!public/media/auction/score_0[1-6].mp4
+!public/media/auction/sold-celebration.mp3
+!public/media/auction/male-light.png
+!public/media/auction/male-dark.png
+!public/media/auction/female-light.png
+!public/media/auction/female-dark.png

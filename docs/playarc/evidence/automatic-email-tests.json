@@ -1,0 +1,50 @@
+{
+  "checkedAt": "2026-11-11T18:25:38.2304202Z",
+  "suites": [
+    {
+      "name": "com.neml.badminton.controller.AutomaticInvitationTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.neml.badminton.controller.ChampionshipPrincipalTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.neml.badminton.controller.ChampionshipSettingsContractTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.neml.badminton.controller.SetupEmailSecurityTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.neml.badminton.service.ResendMailSenderTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.neml.badminton.service.SetupEmailControllerTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "tests": 25.0,
+  "failures": 0.0,
+  "errors": 0.0
+}

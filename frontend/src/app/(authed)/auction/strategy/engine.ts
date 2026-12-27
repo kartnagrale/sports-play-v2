@@ -55,6 +55,12 @@ export const female = (p: PlayerDto) => p.gender === "FEMALE";
 export const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const fraction = (n: number, target: number) => (target ? Math.min(1, n / target) : 1);
 const roles = ["Batsman", "Bowler", "All-rounder", "Wicket-Keeper"];
+export function liveLimit(s: AuctionStateDto, team: string) {
+  const rule = s.teamEligibility?.find(t => t.teamId === team);
+  return rule && !rule.unavailableReason && s.eligibleBidTeamIds?.includes(team)
+    ? rule.maximumAffordableBid : 0;
+}
+
 export function budget(t: TeamDto, s: AuctionStateDto, base: number) {
   const slots = Math.max(0, s.maxSquadSize - t.totalPlayers);
   const reserve = slots * base;
@@ -80,7 +86,7 @@ export function market({ state: s, players, team, base, prefs: f }: Input) {
   const pressure = sum(s.teams.map((t) => budget(t, s, base).free)) / Math.max(1, open.length);
   function assess(p: PlayerDto) {
     const q = f.players[p.id] || {};
-    const captain = p.status === "SOLD" && p.soldPrice === 0;
+    const captain = p.status === "PREASSIGNED" || (p.status === "SOLD" && p.soldPrice === 0);
     const role = q.role || (captain ? f.captain : p.skillLevel);
     const has = (name: string) => role === name || q.secondary === name;
     const similar = sold.filter((x) => x.gender === p.gender && x.skillLevel === p.skillLevel);
@@ -123,7 +129,7 @@ export function market({ state: s, players, team, base, prefs: f }: Input) {
     };
   }
   const all = players.map(assess);
-  const owned = all.filter((p) => p.teamId === team && p.status === "SOLD");
+  const owned = all.filter((p) => p.teamId === team && (p.captain || p.status === "SOLD"));
   const pool = all.filter((p) => p.status === "AVAILABLE" || p.status === "ON_BLOCK");
   const current = pool.find((p) => p.id === s.currentPlayer?.id);
   const future = pool.filter((p) => p !== current);
@@ -212,7 +218,7 @@ export function solve(
 ) {
   const { s, f, me, owned, pool, missing } = m;
   if (missing.length || (skip?.q.must && skip !== forced)) return null;
-  const fixed: Pick[] = owned.map((p) => ({ ...p, price: p.soldPrice }));
+  const fixed: Pick[] = owned.map((p) => ({ ...p, price: p.soldPrice ?? 0 }));
   const choices: Pick[] = [];
   for (const p of pool) {
     if (p === skip) continue;
@@ -274,7 +280,7 @@ export function solve(
 export function analyze(input: Input, mode: number) {
   const m = market(input);
   const { s, f, me, pool, current, step, funds, stage } = m;
-  const next = s.minimumBid ?? current?.basePrice ?? 0;
+  const next = s.nextBid ?? s.minimumBid ?? current?.basePrice ?? 0;
   const forecast = mode === 2 ? "high" : "expected";
   const plans = names.map((_, i) => solve(m, i, undefined, 0, undefined, i === 2 ? "high" : "expected"));
   const skip = current ? solve(m, mode, undefined, 0, current, forecast) : plans[mode];
@@ -285,7 +291,7 @@ export function analyze(input: Input, mode: number) {
     const lock = plan.list.find((x) => x.id === p.id);
     if (!lock || step <= 0) return 0;
     if (!female(p) && funds.need >= funds.slots) return 0;
-    const law = p === current ? s.teamBidLimits?.[me.id] ?? 0 : funds.limit;
+    const law = p === current ? liveLimit(s, me.id) : funds.limit;
     const margin = Math.max(0, funds.free) / Math.max(1, funds.slots);
     const need = female(p) && funds.need > 0;
     const soft = p.q.soft || p.expected + margin * (p.cricket + 0.5 * p.affinity + (need ? 0.5 : 0));
@@ -321,13 +327,13 @@ export function analyze(input: Input, mode: number) {
     if (leading) {
       action = "Already highest bidder";
       reason = "Hold for the result.";
-    } else if (!s.turnTeamId) {
+    } else if (!s.eligibleBidTeamIds?.length) {
       action = "Wait";
       reason = "No open turn. Await the sale or maximum-price draw.";
-    } else if (!next || !step || s.teamBidLimits?.[me.id] == null) {
+    } else if (!next || !step || !s.teamEligibility?.length) {
       action = "Insufficient data";
       reason = "Missing auction limits.";
-    } else if (s.teamBidLimits[me.id] < next) {
+    } else if (liveLimit(s, me.id) < next) {
       action = "Not affordable";
       reason = "Purse reserve or roster quota blocks this bid.";
     } else if (!buy) {
@@ -336,9 +342,6 @@ export function analyze(input: Input, mode: number) {
     } else if (!cap) {
       action = next > current.expected ? "Stop bidding" : "Wait for alternative";
       reason = "Skipping preserves a better projection or protects your price limits.";
-    } else if (s.turnTeamId !== me.id) {
-      action = "Wait";
-      reason = "Another team has the turn.";
     } else if (female(current) && funds.need && (urgent || !skip)) {
       action = "Secure required slot";
       reason = "Limited women remain for outstanding team quotas.";

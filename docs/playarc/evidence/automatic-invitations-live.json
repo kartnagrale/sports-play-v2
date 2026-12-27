@@ -1,0 +1,10 @@
+{
+  "checkedAt": "2026-11-11T18:30:11.102Z",
+  "origin": "https://demo.playarc.tech",
+  "existingAccountInvitation": "ACCEPTED",
+  "automaticCreationEmail": "ACCEPTED",
+  "automaticCreationUsedManualSendEndpoint": false,
+  "automaticRecipient": "Gmail plus alias of the authorized mailbox; address withheld",
+  "passwordsChanged": false,
+  "automaticRetries": false
+}
