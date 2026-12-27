@@ -29,6 +29,10 @@ public class DataSeeder implements CommandLineRunner {
         this.screens=screens;this.screenMappings=screenMappings;this.championshipService=championshipService;}
 
     @Override @Transactional public void run(String... args){
+        if (Boolean.getBoolean("npl.navigationOnly")) {
+            seedNavigation();
+            return;
+        }
         User admin=users.findByEmail("admin@sports.local").orElseGet(()->users.save(User.builder().email("admin@sports.local")
                 .passwordHash(encoder.encode("Admin@123")).fullName("Platform Super Admin").role(Role.SUPER_ADMIN).build()));
         User cricketAdmin=users.findByEmail("cricket.admin@sports.local").orElseGet(()->users.save(User.builder().email("cricket.admin@sports.local")

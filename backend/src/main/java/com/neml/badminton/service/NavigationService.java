@@ -20,9 +20,18 @@ public class NavigationService {
         this.championshipRoles = championshipRoles;
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public NavigationResponse navigation(UUID championshipId, Authentication authentication) {
         NavigationRole role = effectiveRole(championshipId, authentication);
         List<ScreenDto> screens = mappings.findVisibleScreens(role).stream().map(ScreenDto::from).toList();
+        if (role == NavigationRole.TEAM_CAPTAIN && authentication.getPrincipal() instanceof User user
+                && championshipRoles.findByUserIdAndChampionshipId(user.getId(), championshipId)
+                .filter(r -> r.getTeam() != null && "NPL3".equals(r.getChampionship().getRoomCode())).isPresent()
+                && screens.stream().anyMatch(screen -> screen.code().equals("AUCTION"))) {
+            screens = new ArrayList<>(screens);
+            screens.add(new ScreenDto("AUCTION_STRATEGY", "Auction Strategy Room",
+                    "/auction/strategy", "Sparkles", "Workspace", 21));
+        }
         return new NavigationResponse(role, screens);
     }
 

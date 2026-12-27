@@ -46,6 +46,9 @@ public class TenantAuctionService {
     @Transactional public AuctionStateDto start(UUID cid,UUID aid){
         squadConfirmations.assertRosterMutable(cid);
         Championship championship=championships.findByIdForUpdate(cid).orElseThrow(()->notFound("Championship"));
+        if ("NPL3".equals(championship.getRoomCode()) && championship.getLifecyclePhase()==ChampionshipPhase.PLAYER_REGISTRATION) {
+            validateNplRoster(cid,aid);
+        }
         configurationSections.lock(cid,"AUCTION",null);
         championship.setLifecyclePhase(ChampionshipPhase.AUCTION);championships.save(championship);
         Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);
@@ -54,6 +57,23 @@ public class TenantAuctionService {
         if(s.getCurrentPlayer()==null)selectNext(a,s);if(s.getCurrentPlayer()==null)bad("Add available players before starting the auction");
         s.setStatus(AuctionStatus.RUNNING);a.setStatus(AuctionStatus.RUNNING);deadlineIfRunning(s);save(a,s);return publish(cid,aid,snapshot(cid,a,s));
     }
+    private void validateNplRoster(UUID cid, UUID aid) {
+        List<Player> roster = players.findAllByChampionshipIdOrderByAuctionOrderAsc(cid);
+        List<Team> squads = teams.findAllByChampionshipIdOrderByName(cid);
+        TournamentSettings rules = config(cid);
+        int places = squads.size() * (rules.getMaxSquadSize()-1);
+        List<Player> pool = roster.stream().filter(p -> p.getAuction()!=null && aid.equals(p.getAuction().getId())).toList();
+        long women = pool.stream().filter(p -> p.getGender()==Gender.FEMALE).count();
+        boolean captains = squads.stream().allMatch(t -> roster.stream()
+                .filter(p -> p.getAuction()==null && p.getTeam()!=null && p.getTeam().getId().equals(t.getId())
+                        && p.getStatus()==PlayerStatus.SOLD && BigDecimal.ZERO.equals(p.getSoldPrice().stripTrailingZeros()))
+                .count()==1);
+        if (squads.size()!=4 || !captains || roster.size()!=places+squads.size() || pool.size()!=places
+                || women!=11 || women<rules.getMinFemale()*squads.size()
+                || pool.stream().anyMatch(p -> p.getStatus()!=PlayerStatus.AVAILABLE && p.getStatus()!=PlayerStatus.ON_BLOCK))
+            bad("Check NPL registrations, retained captains and auction quotas before starting");
+    }
+
     @Transactional public AuctionStateDto pause(UUID cid,UUID aid){return changeStatus(cid,aid,AuctionStatus.PAUSED);}
     @Transactional public AuctionStateDto resume(UUID cid,UUID aid){
         squadConfirmations.assertRosterMutable(cid);
