@@ -53,13 +53,33 @@ export default function AuctionArena({ broadcast = false }: { broadcast?: boolea
   const secondsLeft = deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : null;
   const viewer = !admin && !captain;
   const fullscreen = useAuctionFullscreen(viewer && Boolean(state && active?.defaultAuctionId));
-  const sale = live.sale;
+  const pending = state?.pendingResult;
+  const controls = pending && state ? (
+    <div className="relative z-10 mt-4 w-full space-y-2 text-center">
+      {admin ? <>
+        <Button className="w-full" disabled={!!busy || connection !== "live"}
+          onClick={() => action("continue?revision=" + state.revision)} data-testid="admin-continue-result">
+          {busy ? "Continuing…" : state.remainingPlayers ? "Continue to next player" : "Finish auction"}
+        </Button>
+        {connection === "live" && <button type="button" className="px-4 py-2 font-semibold underline"
+          disabled={!!busy} onClick={() => action("continue?revision=" + state.revision)}>Close</button>}
+        {error && <p role="alert">{error}</p>}
+      </> : <p role="status">Waiting for the auction admin to continue</p>}
+      {connection !== "live" && <Button onClick={live.refresh}>Reconnect</Button>}
+    </div>
+  ) : undefined;
+  const sale = pending ? pending.status === "SOLD" ? {
+    saleId: pending.id, playerId: pending.id, teamId: pending.teamId, player: pending.fullName,
+    teamName: pending.teamName, amount: pending.soldPrice, photoUrl: pending.photoUrl,
+    revision: state.revision, specialCelebration: !!state.pendingClip, clipNumber: state.pendingClip,
+  } : null : live.sale;
+  const unsold = pending ? pending.status === "UNSOLD" ? { player: pending.fullName, revision: state.revision } : null : live.unsold;
   const showCatDance = sale?.specialCelebration;
-  const celebration = live.unsold ? <SaleCelebration key={live.unsold.revision} unsold={live.unsold.player} onDismiss={live.dismissSale}/> : sale && (showCatDance
-    ? <SoldCelebration key={sale.saleId} videoSrc={sale.clipNumber ? `/media/auction/score_0${sale.clipNumber}.mp4` : catDanceVideo(sale.saleId)} theme={viewerTheme}
+  const celebration = unsold ? <SaleCelebration key={unsold.revision} controls={controls} unsold={unsold.player} onDismiss={live.dismissSale}/> : sale && (showCatDance
+    ? <SoldCelebration controls={controls} key={sale.saleId} videoSrc={sale.clipNumber ? `/media/auction/score_0${sale.clipNumber}.mp4` : catDanceVideo(sale.saleId)} theme={viewerTheme}
         sale={{ playerName: sale.player, teamName: sale.teamName, price: sale.amount, photoUrl: sale.photoUrl }}
         onClose={live.dismissSale}/>
-    : <SaleCelebration key={sale.saleId} sale={sale} onDismiss={live.dismissSale}/>);
+    : <SaleCelebration controls={controls} key={sale.saleId} sale={sale} onDismiss={live.dismissSale}/>);
   if(active && !active.defaultAuctionId)return <AuctionUnavailable/>;
   if(!state)return live.error ? <ErrorState title="Unable to load auction" description={live.error} onRetry={live.refresh}/> : <PortalLoading/>;
   const tools = viewer && <ViewerTools theme={viewerTheme} change={setTheme} fullscreen={fullscreen}/>;

@@ -253,9 +253,10 @@ public class TenantAuctionService {
         p.setTeam(t);p.setSoldPrice(b.getAmount());p.setStatus(PlayerStatus.SOLD);players.save(p);t.setPurseRemaining(t.getPurseRemaining().subtract(b.getAmount()));
         if(p.getGender()==Gender.MALE)t.setMaleCount(n(t.getMaleCount())+1);else t.setFemaleCount(n(t.getFemaleCount())+1);teams.save(t);s.setCurrentPlayer(null);states.save(s);
         boolean specialCelebration = config(cid).celebratesSale(b.getAmount());
-        int clip = Integer.parseUnsignedInt(b.getId().toString().substring(0, 8), 16);
-        int clipNumber = Integer.remainderUnsigned(clip, 6) + 1;
-        if (specialCelebration) {
+        int clipNumber = clipFor(b.getId());
+        if (requiresConfirmation(s)) {
+            holdResult(s,p);
+        } else if (specialCelebration) {
             // No current player plus a deadline represents the wait after a sale.
             // Use the longest shipped clip (19.562 seconds), plus time to receive it.
             s.setBidDeadline(Instant.now().plusSeconds(23));
@@ -264,20 +265,45 @@ public class TenantAuctionService {
             advanceLocked(a, s);
         }
         states.flush();
-        broadcaster.broadcastEvent(cid, a.getId(), "PLAYER_SOLD", Map.of(
-                "saleId", b.getId(), "playerId", p.getId(), "teamId", t.getId(),
-                "player", p.getFullName(), "teamName", t.getName(), "amount", b.getAmount(),
-                "revision", s.getVersion(), "photoUrl", Optional.ofNullable(PlayerDto.photoUrl(p)).orElse(""),
-                "specialCelebration", specialCelebration, "clipNumber", clipNumber));
+        broadcaster.broadcastEvent(cid, a.getId(), "PLAYER_SOLD", Map.ofEntries(
+                Map.entry("saleId", b.getId()), Map.entry("playerId", p.getId()), Map.entry("teamId", t.getId()),
+                Map.entry("player", p.getFullName()), Map.entry("teamName", t.getName()), Map.entry("amount", b.getAmount()),
+                Map.entry("revision", s.getVersion()), Map.entry("photoUrl", Optional.ofNullable(PlayerDto.photoUrl(p)).orElse("")),
+                Map.entry("specialCelebration", specialCelebration), Map.entry("clipNumber", clipNumber), Map.entry("manualContinue", s.getPendingResult()!=null)));
     }
     @Transactional public AuctionStateDto unsold(UUID cid,UUID aid){squadConfirmations.assertRosterMutable(cid);Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);requireNoMaximumRound(s);unsoldLocked(cid,a,s);return publish(cid,aid,snapshot(cid,a,s));}
     private void unsoldLocked(UUID cid,Auction a,AuctionState s){
         if(s.getCurrentPlayer()==null)bad("No active player");Player p=s.getCurrentPlayer();
         activeBids(a, p).forEach(bid -> bid.setActive(false));
         p.setStatus(PlayerStatus.UNSOLD);players.save(p);s.setCurrentPlayer(null);states.save(s);
-        advanceLocked(a,s);states.flush();
-        broadcaster.broadcastEvent(cid,a.getId(),"PLAYER_UNSOLD",Map.of("playerId",p.getId(),"player",p.getFullName(),"revision",s.getVersion()));
+        if (requiresConfirmation(s)) holdResult(s,p);
+        else advanceLocked(a,s);
+        states.flush();
+        broadcaster.broadcastEvent(cid,a.getId(),"PLAYER_UNSOLD",Map.of("playerId",p.getId(),"player",p.getFullName(),"revision",s.getVersion(),"manualContinue",s.getPendingResult()!=null));
     }
+    private boolean requiresConfirmation(AuctionState state) {
+        return "NPL3".equals(state.getChampionship().getRoomCode());
+    }
+
+    private void holdResult(AuctionState state, Player player) {
+        state.setPendingResult(player);
+        state.setBidDeadline(null);
+        states.save(state);
+    }
+
+    @Transactional
+    public AuctionStateDto continueAuction(UUID cid, UUID aid, long revision) {
+        squadConfirmations.assertRosterMutable(cid);
+        AuctionState state = lockState(cid, aid);
+        if (state.getPendingResult() == null || !Objects.equals(state.getVersion(), revision)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Result already closed or changed");
+        }
+        Auction auction = state.getAuction();
+        state.setPendingResult(null);
+        advanceLocked(auction, state);
+        return publish(cid, aid, snapshot(cid, auction, state));
+    }
+
     @Transactional public AuctionStateDto next(UUID cid,UUID aid){
         squadConfirmations.assertRosterMutable(cid);
         Auction a=auction(cid,aid);AuctionState s=locked(cid,aid);requireNoMaximumRound(s);if(s.getCurrentPlayer()!=null&&s.getCurrentPlayer().getStatus()==PlayerStatus.ON_BLOCK){s.getCurrentPlayer().setStatus(PlayerStatus.AVAILABLE);players.save(s.getCurrentPlayer());}
@@ -325,6 +351,7 @@ public class TenantAuctionService {
     private void processExpired(UUID id){UUID cidForLock=states.findChampionshipId(id).orElse(null);if(cidForLock==null)return;
         championships.findByIdForUpdate(cidForLock).orElseThrow();
         AuctionState s=states.findByIdForUpdate(id).orElse(null);if (s == null || s.getBidDeadline() == null || Instant.now().isBefore(s.getBidDeadline())) return;
+        if (s.getPendingResult() != null) return;
         Auction a = s.getAuction();
         UUID cid = s.getChampionship().getId();
         if (s.getCurrentPlayer() == null) {
@@ -388,13 +415,19 @@ public class TenantAuctionService {
         Integer starLimit = starPlayerLimit(starIds.size(), participants.size());
         var eligibility=participants.stream().map(t->ruleEvaluator.evaluate(cid,t,player,
                 round==null?rules.minimumBid():round.minimum(),starIds,starLimit)).toList();
+        Player result = s.getPendingResult();
+        Integer pendingClip = null;
+        if (result != null && result.getStatus() == PlayerStatus.SOLD && cfg.celebratesSale(result.getSoldPrice())) {
+            pendingClip = clipFor(highest(cid,a.getId(),result).getId());
+        }
         return new AuctionStateDto(s.getStatus(),player==null?null:PlayerDto.from(player),top,history,teamDtos,
                 remaining,s.getBidDeadline(),s.getTimerSeconds(),cfg.getBidIncrement(),cfg.getMaxSquadSize(),
                 cfg.getMinMale(),cfg.getMinFemale(),s.getVersion(),teamBids,rules.minimumBid(),
                 round==null?rules.maximumBid():round.maximum(),rules.maximumPremiumPurchases(),eligibility,
                 round==null?List.of():List.copyOf(round.eligibleLimits().keySet()),round==null?null:round.minimum(),
                 round!=null&&round.atMaximum(),round==null?List.of():round.maximumBids().stream()
-                        .map(bid->bid.getTeam().getId()).toList(),starPlayers,starLimit,starPlayersEditable(cid,s),rules.maximumBid());
+                        .map(bid->bid.getTeam().getId()).toList(),starPlayers,starLimit,starPlayersEditable(cid,s),rules.maximumBid(),
+                result == null ? null : PlayerDto.from(result),pendingClip);
     }
 
     private void selectNext(Auction a,AuctionState s){
@@ -412,7 +445,17 @@ public class TenantAuctionService {
         else s.setBidDeadline(null);
     }
     private void save(Auction a,AuctionState s){auctions.save(a);states.save(s);}private Auction auction(UUID cid,UUID aid){return auctions.findByIdAndChampionshipId(aid,cid).orElseThrow(()->notFound("Auction"));}
+    private static int clipFor(UUID saleId) {
+        return Integer.remainderUnsigned((int)(saleId.getMostSignificantBits() >>> 32), 6) + 1;
+    }
     private AuctionState locked(UUID cid, UUID aid) {
+        AuctionState state = lockState(cid, aid);
+        if (state.getPendingResult() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Close the current result to continue the auction.");
+        }
+        return state;
+    }
+    private AuctionState lockState(UUID cid, UUID aid) {
         championships.findByIdForUpdate(cid).orElseThrow(() -> notFound("Championship"));
         AuctionState state = states.findByAuctionIdForUpdate(aid, cid).orElseThrow(() -> notFound("Auction state"));
         if (state.getCurrentPlayer() == null && state.getBidDeadline() != null) {

@@ -17,11 +17,12 @@ interface SoldResult {
   photoUrl?: string | null;
 }
 
-export default function SoldCelebration({ sale, videoSrc, theme, onClose }: {
+export default function SoldCelebration({ sale, videoSrc, theme, onClose, controls }: {
   sale: SoldResult;
   videoSrc: string;
   theme: ViewerTheme;
   onClose: () => void;
+  controls?: React.ReactNode;
 }) {
   const card = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -33,10 +34,11 @@ export default function SoldCelebration({ sale, videoSrc, theme, onClose }: {
   const [mediaError, setMediaError] = useState("");
 
   useEffect(() => {
+    if (controls) return;
     // The server resumes the auction after 23 seconds even if playback stalls.
     const timeout = window.setTimeout(onClose, 23000);
     return () => window.clearTimeout(timeout);
-  }, [onClose]);
+  }, [onClose, controls]);
 
   useEffect(() => {
     const clip = video.current;
@@ -85,7 +87,7 @@ export default function SoldCelebration({ sale, videoSrc, theme, onClose }: {
       onKeyDown={event => {
         if (event.key === "Escape") {
           event.stopPropagation();
-          onClose();
+          if (!controls) onClose();
         }
         if (event.key !== "Tab") return;
         const buttons = card.current?.querySelectorAll("button");
@@ -97,13 +99,14 @@ export default function SoldCelebration({ sale, videoSrc, theme, onClose }: {
       <SaleFireworks/>
       <span className={styles.popper} aria-hidden="true">🎉</span>
       <span className={styles.popper} aria-hidden="true">🎉</span>
-      <button className={styles.close} ref={closeButton} onClick={onClose} aria-label="Close sold card">×</button>
+      {!controls && <button className={styles.close} ref={closeButton} onClick={onClose} aria-label="Close sold card">×</button>}
       <div className={styles.details}>
         <PlayerAvatar name={sale.playerName} imageUrl={sale.photoUrl} size="xl" shape="square"/>
         <ResultStamp sold/>
         <h2 id="sale-player-name">{sale.playerName}</h2>
         <div className={styles.winner}><small>Winning team</small><TeamName team={{name:sale.teamName}}/></div>
         <p id="sale-result" className={styles.price} data-testid="sold-price">{auctionMoney(sale.price)}</p>
+        {controls}
       </div>
       <div className={styles.media}>
         <video ref={video} className={styles.video} src={videoSrc} playsInline preload="auto"
@@ -112,7 +115,7 @@ export default function SoldCelebration({ sale, videoSrc, theme, onClose }: {
             if (!separateMusic) setSound(!video.current?.muted);
           }}
           onVolumeChange={() => { if (!separateMusic) setSound(!video.current?.muted); }}
-          onEnded={onClose} onError={() => setMediaError("Video could not load.")}/>
+          onEnded={controls ? () => { setPlaying(false); audio.current?.pause(); } : onClose} onError={() => setMediaError("Video could not load.")}/>
         {separateMusic && <audio ref={audio} src="/media/auction/sold-celebration.mp3" preload="auto"
           onPlaying={() => setSound(true)} onPause={() => setSound(false)} onEnded={() => setSound(false)}/>}
         <button className={styles.audio} type="button" onClick={toggleSound}>

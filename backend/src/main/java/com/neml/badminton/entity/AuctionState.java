@@ -36,6 +36,11 @@ public class AuctionState {
     @JoinColumn(name = "current_player_id")
     private Player currentPlayer;
 
+    // Separate from the active lot, so there is no legal bid or timer during a result.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pending_result_player_id")
+    private Player pendingResult;
+
     private Integer timerSeconds;
 
     private java.time.Instant bidDeadline;

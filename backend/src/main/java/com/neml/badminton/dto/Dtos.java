@@ -56,7 +56,8 @@ public class Dtos {
                                   List<com.neml.badminton.service.AuctionRuleEvaluator.TeamEligibility> teamEligibility, List<UUID> eligibleBidTeamIds,
                                   BigDecimal nextBid, boolean atMaximumBid,
                                   List<UUID> maximumBidTeamIds, List<UUID> starPlayerIds,
-                                  Integer starPlayerLimit, boolean starPlayersEditable, BigDecimal configuredMaximumBid) {}
+                                  Integer starPlayerLimit, boolean starPlayersEditable, BigDecimal configuredMaximumBid,
+                                  PlayerDto pendingResult, Integer pendingClip) {}
 
     public record StarPlayersRequest(@NotNull List<@NotNull UUID> playerIds, @NotNull Long revision) {}
 

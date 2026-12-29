@@ -21,6 +21,12 @@ public class TenantAuctionController {
     public AuctionStateDto bid(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody PlaceBidRequest req){return service.bid(championshipId,auctionId,req);}
     @PostMapping("/pass") @PreAuthorize("@championshipSecurity.canBid(#championshipId, #req.teamId(), authentication)")
     public AuctionStateDto pass(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody PassBidRequest req){return service.pass(championshipId,auctionId,req);}
+    @PostMapping("/admin/continue")
+    @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
+    public AuctionStateDto continueAuction(@PathVariable UUID championshipId, @PathVariable UUID auctionId,
+                                           @RequestParam long revision) {
+        return service.continueAuction(championshipId, auctionId, revision);
+    }
     @PostMapping("/admin/draw") @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
     public AuctionStateDto draw(@PathVariable UUID championshipId,@PathVariable UUID auctionId,@Valid @RequestBody NextPlayerRequest req){return service.draw(championshipId,auctionId,req.playerId());}
     @PostMapping("/admin/{action}") @PreAuthorize("@championshipSecurity.canManage(#championshipId, authentication)")
